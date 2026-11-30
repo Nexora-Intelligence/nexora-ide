@@ -73,8 +73,9 @@ gh run download <run-id> -n nexora-ide-darwin-arm64
 ```
 
 The artifact holds `nexora-ide-darwin-arm64-<version>.zip` with `Nexora IDE.app`.
-A build needs roughly 30 GB of disk and an hour; `dev/build.sh` runs the same
-steps locally on a machine that has the room.
+A build takes about six minutes on GitHub's `macos-15` runners (billed at 10x in
+a private repository, so about 60 minutes of quota). `dev/build.sh` runs the
+same steps locally on a machine with roughly 30 GB of free disk.
 
 Without signing secrets the app is ad-hoc signed. It runs, but macOS quarantines
 anything downloaded through a browser, so after downloading:

@@ -1,7 +1,7 @@
 name: Build - macOS
 
-# Manual only: a full build takes about an hour on a macOS runner, and macOS
-# minutes are billed at 10x in a private repository.
+# Manual only: macOS minutes are billed at 10x in a private repository (a full
+# build takes about six minutes, so about 60 minutes of quota).
 on:
   workflow_dispatch:
     inputs:
