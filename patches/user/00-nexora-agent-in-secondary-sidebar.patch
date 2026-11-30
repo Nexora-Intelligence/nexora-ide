@@ -1,0 +1,18 @@
+diff --git a/src/vs/workbench/api/browser/viewsExtensionPoint.ts b/src/vs/workbench/api/browser/viewsExtensionPoint.ts
+index 8337870..6d33338 100644
+--- a/src/vs/workbench/api/browser/viewsExtensionPoint.ts
++++ b/src/vs/workbench/api/browser/viewsExtensionPoint.ts
+@@ -315,7 +315,12 @@ class ViewsExtensionHandler implements IWorkbenchContribution {
+ 				}
+ 				switch (key) {
+ 					case 'activitybar':
+-						activityBarOrder = this.registerCustomViewContainers(value, description, activityBarOrder, existingViewContainers, ViewContainerLocation.Sidebar);
++						if (ExtensionIdentifier.equals(description.identifier, 'nexora-intelligence.nexora-code')) {
++							// Nexora IDE: the built-in agent opens in the secondary side bar, wherever its manifest puts it
++							auxiliaryBarOrder = this.registerCustomViewContainers(value, description, auxiliaryBarOrder, existingViewContainers, ViewContainerLocation.AuxiliaryBar);
++						} else {
++							activityBarOrder = this.registerCustomViewContainers(value, description, activityBarOrder, existingViewContainers, ViewContainerLocation.Sidebar);
++						}
+ 						break;
+ 					case 'panel':
+ 						panelOrder = this.registerCustomViewContainers(value, description, panelOrder, existingViewContainers, ViewContainerLocation.Panel);

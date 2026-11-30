@@ -30,6 +30,7 @@ VS Code release is taken by merging VSCodium, not by re-porting patches by hand.
 | `nexora/extensions/builtin.json` | Extensions shipped built in, pinned by version and SHA-256 (Nexora Code) |
 | `nexora/extensions/nexora-ide/` | The IDE's own built-in extension: engine search commands and the agent bridge |
 | `engine/` | `nexora-engine`, the Rust engine (CLI + MCP server) |
+| `patches/user/` | Nexora's own source patches, applied after VSCodium's (the agent opens in the right-hand side bar) |
 | `nexora/*.sh` | Build hooks called from the VSCodium scripts |
 | `.github/workflows/` | `build-macos.yml` (the app) and `checks.yml` (engine, extension, scripts) |
 
@@ -63,28 +64,38 @@ cd engine && cargo test
 cd nexora/extensions/nexora-ide && npm test    # uses engine/target/debug if built
 ```
 
-## Building the app
+## Building and releasing
 
 Builds run on GitHub Actions: **Actions → Build - macOS → Run workflow**, or
 
 ```
-gh workflow run build-macos.yml -f arch=arm64
-gh run download <run-id> -n nexora-ide-darwin-arm64
+gh workflow run build-macos.yml -f archs=both -f publish=true
 ```
 
-The artifact holds `nexora-ide-darwin-arm64-<version>.zip` with `Nexora IDE.app`.
-A build takes about six minutes on GitHub's `macos-15` runners (billed at 10x in
-a private repository, so about 60 minutes of quota). `dev/build.sh` runs the
-same steps locally on a machine with roughly 30 GB of free disk.
-
-Without signing secrets the app is ad-hoc signed. It runs, but macOS quarantines
-anything downloaded through a browser, so after downloading:
+Each architecture takes about six minutes. Without `publish` the app is only an
+artifact on the run. With it, the build becomes a GitHub Release holding
 
 ```
-xattr -cr "Nexora IDE.app"
+Nexora-IDE-darwin-arm64.dmg   Nexora-IDE-darwin-arm64.zip
+Nexora-IDE-darwin-x64.dmg     Nexora-IDE-darwin-x64.zip     SHA256SUMS.txt
 ```
 
-To ship it to other people, add the `CERTIFICATE_OSX_*` secrets named in
+The names never change, so `releases/latest/download/<name>` always serves the
+newest release. The download buttons on nexoracode.ai and nexoraintelligence.io
+link there; publishing a release is all it takes to update them.
+
+`dev/build.sh` runs the same steps locally on a machine with roughly 30 GB of
+free disk.
+
+Without signing secrets the app is ad-hoc signed and not notarized. It runs,
+but macOS will not open a downloaded copy on the first double-click: use
+**System Settings → Privacy & Security → Open Anyway**, or
+
+```
+xattr -cr "/Applications/Nexora IDE.app"
+```
+
+To remove that step for users, add the `CERTIFICATE_OSX_*` secrets named in
 `build-macos.yml` (an Apple Developer ID certificate and an app-specific
 password); the build then signs and notarizes.
 

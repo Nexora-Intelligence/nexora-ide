@@ -67,6 +67,10 @@ if [[ "${SHOULD_BUILD_ZIP}" != "no" ]]; then
   cd ..
 fi
 
+if [[ -z "${CERTIFICATE_OSX_P12_DATA}" && "${SHOULD_BUILD_DMG}" != "no" ]]; then
+  . ./nexora/make_dmg.sh
+fi
+
 if [[ -n "${CERTIFICATE_OSX_P12_DATA}" && "${SHOULD_BUILD_DMG}" != "no" ]]; then
   echo "Building and moving DMG"
   pushd "VSCode-darwin-${VSCODE_ARCH}"

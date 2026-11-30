@@ -1,17 +1,24 @@
 name: Build - macOS
 
-# Manual only: macOS minutes are billed at 10x in a private repository (a full
-# build takes about six minutes, so about 60 minutes of quota).
+# Manual only. A full build takes about six minutes per architecture.
+# With "publish" ticked, the result becomes a GitHub Release with fixed file
+# names, which is what the download links on nexoracode.ai and
+# nexoraintelligence.io point at (releases/latest/download/<name>).
 on:
   workflow_dispatch:
     inputs:
-      arch:
-        description: CPU architecture
+      archs:
+        description: CPU architectures to build
         type: choice
         options:
           - arm64
           - x64
-        default: arm64
+          - both
+        default: both
+      publish:
+        description: Publish the build as a GitHub Release (becomes the public download)
+        type: boolean
+        default: false
 
 env:
   APP_NAME: Nexora IDE
@@ -23,7 +30,6 @@ env:
   OS_NAME: osx
   MAX_OLD_SPACE_SIZE: 12288
   VSCODE_QUALITY: stable
-  VSCODE_ARCH: ${{ inputs.arch }}
   SHOULD_BUILD: 'yes'
   # The tunnel CLI and the remote servers depend on infrastructure Nexora IDE does not have yet.
   SHOULD_BUILD_CLI: 'no'
@@ -34,13 +40,54 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-macos-${{ inputs.arch }}
+  group: build-macos
   cancel-in-progress: false
 
 jobs:
+  # One version for every architecture: get_repo.sh derives it from the clock,
+  # so two jobs starting in different hours would otherwise disagree.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compute the release version
+        id: version
+        run: |
+          MS_TAG="$( jq -r '.tag' upstream/stable.json )"
+          TIME_PATCH="$( printf '%04d' "$(( $( date -u +%-j ) * 24 + $( date -u +%-H ) ))" )"
+          echo "version=${MS_TAG}${TIME_PATCH}" >> "${GITHUB_OUTPUT}"
+          echo "Nexora IDE ${MS_TAG}${TIME_PATCH} (VS Code ${MS_TAG})"
+
+      - name: Choose architectures
+        id: matrix
+        env:
+          ARCHS: ${{ inputs.archs }}
+        run: |
+          case "${ARCHS}" in
+            arm64) MATRIX='{"include":[{"arch":"arm64","runner":"macos-15"}]}' ;;
+            x64)   MATRIX='{"include":[{"arch":"x64","runner":"macos-15-intel"}]}' ;;
+            both)  MATRIX='{"include":[{"arch":"arm64","runner":"macos-15"},{"arch":"x64","runner":"macos-15-intel"}]}' ;;
+            *)     echo "Unknown archs: ${ARCHS}" >&2; exit 1 ;;
+          esac
+          echo "matrix=${MATRIX}" >> "${GITHUB_OUTPUT}"
+
   build:
-    runs-on: ${{ inputs.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.version.outputs.matrix) }}
+    env:
+      VSCODE_ARCH: ${{ matrix.arch }}
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,7 +130,43 @@ jobs:
       - name: Upload app
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: nexora-ide-darwin-${{ inputs.arch }}
+          name: nexora-ide-darwin-${{ matrix.arch }}
           path: assets/
           retention-days: 14
           if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Collect the builds
+        run: |
+          gh run download "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --dir artifacts
+          mkdir release
+          for arch in arm64 x64; do
+            dir="artifacts/nexora-ide-darwin-${arch}"
+            [[ -d "${dir}" ]] || continue
+            cp "${dir}/nexora-ide.${arch}.${VERSION}.dmg" "release/Nexora-IDE-darwin-${arch}.dmg"
+            cp "${dir}/nexora-ide-darwin-${arch}-${VERSION}.zip" "release/Nexora-IDE-darwin-${arch}.zip"
+          done
+          ( cd release && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt )
+
+      - name: Write the release notes
+        run: ./nexora/release_notes.sh > notes.md
+
+      - name: Publish
+        run: |
+          gh release create "${VERSION}" --repo "${GITHUB_REPOSITORY}" --target "${GITHUB_SHA}" \
+            --title "Nexora IDE ${VERSION}" --notes-file notes.md --latest release/*

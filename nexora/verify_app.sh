@@ -35,6 +35,10 @@ done < <( jq -r '.[] | [.name, .id, .version] | @tsv' nexora/extensions/builtin.
 [[ -f "${RES}/extensions/nexora-ide/extension.js" ]] || fail "the Nexora IDE extension is missing"
 [[ ! -e "${RES}/extensions/nexora-ide/test" ]] || fail "extension tests were shipped"
 
+# patches/user/00-nexora-agent-in-secondary-sidebar.patch made it into the workbench
+grep -rqF 'nexora-intelligence.nexora-code' "${RES}/out/vs/workbench" || fail "the workbench does not carry the agent side bar patch"
+echo "agent side bar patch: present"
+
 ENGINE="${RES}/bin/nexora-engine"
 [[ -x "${ENGINE}" ]] || fail "engine binary is missing"
 file "${ENGINE}"
