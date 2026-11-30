@@ -1,6 +1,6 @@
 name: Build - macOS
 
-# Manual only. A full build takes about six minutes per architecture.
+# Manual only. A full build takes 10 to 20 minutes per architecture.
 # With "publish" ticked, the result becomes a GitHub Release with fixed file
 # names, which is what the download links on nexoracode.ai and
 # nexoraintelligence.io point at (releases/latest/download/<name>).

@@ -72,7 +72,7 @@ Builds run on GitHub Actions: **Actions → Build - macOS → Run workflow**, or
 gh workflow run build-macos.yml -f archs=both -f publish=true
 ```
 
-Each architecture takes about six minutes. Without `publish` the app is only an
+Each architecture takes 10 to 20 minutes. Without `publish` the app is only an
 artifact on the run. With it, the build becomes a GitHub Release holding
 
 ```
