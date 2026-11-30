@@ -118,13 +118,14 @@ jobs:
 
       # With the CERTIFICATE_OSX_* secrets set this signs with Developer ID and
       # notarizes; without them the app gets an ad-hoc signature (nexora/adhoc_sign.sh).
+      # The signing identity is only ever handed to a build of main.
       - name: Prepare assets
         env:
-          CERTIFICATE_OSX_APP_PASSWORD: ${{ secrets.CERTIFICATE_OSX_APP_PASSWORD }}
-          CERTIFICATE_OSX_APPLE_ID: ${{ secrets.CERTIFICATE_OSX_APPLE_ID }}
-          CERTIFICATE_OSX_P12_DATA: ${{ secrets.CERTIFICATE_OSX_P12_DATA }}
-          CERTIFICATE_OSX_P12_PASSWORD: ${{ secrets.CERTIFICATE_OSX_P12_PASSWORD }}
-          CERTIFICATE_OSX_TEAM_ID: ${{ secrets.CERTIFICATE_OSX_TEAM_ID }}
+          CERTIFICATE_OSX_APP_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_APP_PASSWORD || '' }}
+          CERTIFICATE_OSX_APPLE_ID: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_APPLE_ID || '' }}
+          CERTIFICATE_OSX_P12_DATA: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_P12_DATA || '' }}
+          CERTIFICATE_OSX_P12_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_P12_PASSWORD || '' }}
+          CERTIFICATE_OSX_TEAM_ID: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_TEAM_ID || '' }}
         run: ./prepare_assets.sh
 
       - name: Upload app
@@ -135,14 +136,19 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # Only main can become the public download: a build of any other branch
+  # stays an artifact on its run, whatever "publish" says.
   release:
     needs: [version, build]
-    if: inputs.publish
+    if: inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write
       actions: read
+      # for the signed build provenance below
+      id-token: write
+      attestations: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       VERSION: ${{ needs.version.outputs.version }}
@@ -162,6 +168,14 @@ jobs:
             cp "${dir}/nexora-ide-darwin-${arch}-${VERSION}.zip" "release/Nexora-IDE-darwin-${arch}.zip"
           done
           ( cd release && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt )
+
+      # A signed statement, kept by GitHub, that these exact files were built
+      # by this workflow from this commit. Anyone can check a download with
+      # `gh attestation verify <file> --repo Nexora-Intelligence/nexora-ide`.
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: release/SHA256SUMS.txt
 
       - name: Write the release notes
         run: ./nexora/release_notes.sh > notes.md

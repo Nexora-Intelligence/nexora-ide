@@ -29,16 +29,13 @@ Open the disk image and drag Nexora IDE to Applications. The `.zip` files hold t
 
 ## First launch on macOS
 
-This build is not yet notarized by Apple, so macOS will not open it on a double-click the first time. Either:
+This build is not yet notarized by Apple, so macOS will not open it on a double-click the first time. Open **System Settings → Privacy & Security**, scroll to the message about Nexora IDE, and choose **Open Anyway**.
 
-- open **System Settings → Privacy & Security**, scroll to the message about Nexora IDE, and choose **Open Anyway**; or
-- run this once in Terminal:
+## Verifying a download
 
-  ```
-  xattr -cr "/Applications/Nexora IDE.app"
-  ```
+`SHA256SUMS.txt` lists the SHA-256 of every file in this release. Each file also carries signed build provenance, which proves it was built by this repository's workflow from the tagged commit:
 
-## Checksums
-
-`SHA256SUMS.txt` lists the SHA-256 of every file in this release.
+```
+gh attestation verify Nexora-IDE-darwin-arm64.dmg --repo Nexora-Intelligence/nexora-ide
+```
 EOF

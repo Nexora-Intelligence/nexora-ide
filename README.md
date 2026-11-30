@@ -87,15 +87,17 @@ link there; publishing a release is all it takes to update them.
 `dev/build.sh` runs the same steps locally on a machine with roughly 30 GB of
 free disk.
 
+Only a run on `main` can publish. Every published file gets signed build
+provenance, so a download can be checked against this repository:
+
+```
+gh attestation verify Nexora-IDE-darwin-arm64.dmg --repo Nexora-Intelligence/nexora-ide
+```
+
 Without signing secrets the app is ad-hoc signed and not notarized. It runs,
-but macOS will not open a downloaded copy on the first double-click: use
-**System Settings → Privacy & Security → Open Anyway**, or
-
-```
-xattr -cr "/Applications/Nexora IDE.app"
-```
-
-To remove that step for users, add the `CERTIFICATE_OSX_*` secrets named in
+but macOS will not open a downloaded copy on the first double-click: the
+person has to choose **System Settings → Privacy & Security → Open Anyway**.
+To remove that step, add the `CERTIFICATE_OSX_*` secrets named in
 `build-macos.yml` (an Apple Developer ID certificate and an app-specific
 password); the build then signs and notarizes.
 

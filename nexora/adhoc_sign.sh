@@ -3,8 +3,8 @@
 # configured. Apple Silicon refuses to run code with a broken signature, and
 # packaging (renaming the app, adding the engine) invalidates the one Electron
 # ships with, so the bundle is re-sealed with an ad-hoc signature. This is NOT
-# a substitute for Developer ID signing + notarization: a downloaded build
-# still needs `xattr -cr "Nexora IDE.app"` before Gatekeeper lets it open.
+# a substitute for Developer ID signing + notarization: Gatekeeper still stops
+# a downloaded build until the person chooses Open Anyway in System Settings.
 
 for NEXORA_APP in "VSCode-darwin-${VSCODE_ARCH}"/*.app; do
   echo "+ ad-hoc signing ${NEXORA_APP}"
