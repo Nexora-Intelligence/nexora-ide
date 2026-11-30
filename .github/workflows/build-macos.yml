@@ -39,7 +39,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ${{ inputs.arch == 'arm64' && 'macos-14' || 'macos-15-intel' }}
+    runs-on: ${{ inputs.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 150
 
     steps:
