@@ -42,4 +42,27 @@ for quality in stable insider; do
   cp "${TMP}/70.png" "${RES}/win32/code_70x70.png"
 done
 
-echo "icons written under ${ROOT}/src/*/resources"
+# In-app artwork: the watermark behind an empty editor (one per theme kind)
+# and the icon the window chrome uses. The mark is the same one as the app
+# icon, drawn in a single flat colour for the watermark.
+MARK='<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" stroke="none"/><path d="M20 3v4M22 5h-4M4 17v2M5 18H3" fill="none"/>'
+
+letterpress() { # <file> <colour> <opacity>
+  cat > "$1" <<SVG
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24">
+  <g fill="$2" stroke="$2" opacity="$3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MARK}</g>
+</svg>
+SVG
+}
+
+for quality in stable insider; do
+  MEDIA="${ROOT}/src/${quality}/src/vs/workbench/browser"
+  [[ -d "${MEDIA}" ]] || continue
+  letterpress "${MEDIA}/parts/editor/media/letterpress-light.svg" "#B2B2B2" "0.1"
+  letterpress "${MEDIA}/parts/editor/media/letterpress-hcLight.svg" "#B2B2B2" "1"
+  letterpress "${MEDIA}/parts/editor/media/letterpress-dark.svg" "#B2B2B2" "0.3"
+  letterpress "${MEDIA}/parts/editor/media/letterpress-hcDark.svg" "#3C3C3C" "1"
+  cp "${SVG}" "${MEDIA}/media/code-icon.svg"
+done
+
+echo "icons written under ${ROOT}/src/*/resources and ${ROOT}/src/*/src"
