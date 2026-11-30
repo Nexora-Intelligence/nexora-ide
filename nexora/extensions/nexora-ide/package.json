@@ -1,0 +1,66 @@
+{
+  "name": "nexora-ide",
+  "displayName": "Nexora IDE",
+  "description": "Built into Nexora IDE: fast workspace search from the native Nexora Engine, and the bridge that gives the Nexora Code agent the same search.",
+  "publisher": "nexora-intelligence",
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Search works in an untrusted folder. Connecting the engine to the agent needs a trusted one."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "nexoraIde.engine.search",
+        "title": "Search Workspace (Engine)",
+        "category": "Nexora IDE"
+      },
+      {
+        "command": "nexoraIde.engine.findFile",
+        "title": "Find File (Engine)",
+        "category": "Nexora IDE"
+      },
+      {
+        "command": "nexoraIde.engine.connectAgent",
+        "title": "Connect Engine to the Nexora Code Agent",
+        "category": "Nexora IDE"
+      },
+      {
+        "command": "nexoraIde.engine.status",
+        "title": "Show Engine Status",
+        "category": "Nexora IDE"
+      }
+    ],
+    "configuration": {
+      "title": "Nexora IDE",
+      "properties": {
+        "nexoraIde.engine.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Path to the `nexora-engine` binary. Leave empty to use the one shipped inside Nexora IDE. This can only be set in user settings, never by a workspace."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

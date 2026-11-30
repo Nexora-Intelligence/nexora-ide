@@ -1,0 +1,82 @@
+name: Checks
+
+# Fast checks for the parts Nexora owns: the Rust engine, the built-in
+# extension, and the build scripts. Runs on Linux; it does not build the IDE.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'engine/**'
+      - 'nexora/**'
+      - '*.sh'
+      - 'build/**/*.sh'
+      - '.github/workflows/checks.yml'
+  pull_request:
+    paths:
+      - 'engine/**'
+      - 'nexora/**'
+      - '*.sh'
+      - 'build/**/*.sh'
+      - '.github/workflows/checks.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js environment
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Engine - format
+        working-directory: engine
+        run: cargo fmt --check
+
+      - name: Engine - lint
+        working-directory: engine
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Engine - test
+        working-directory: engine
+        run: cargo test --locked
+
+      - name: Engine - build
+        working-directory: engine
+        run: cargo build --locked
+
+      - name: Extension - test against the engine
+        working-directory: nexora/extensions/nexora-ide
+        env:
+          NEXORA_ENGINE_BIN: ${{ github.workspace }}/engine/target/debug/nexora-engine
+        run: npm test
+
+      - name: Build scripts - syntax
+        run: |
+          for script in *.sh nexora/*.sh nexora/icons/*.sh build/osx/*.sh; do
+            bash -n "${script}"
+          done
+
+      - name: Pinned extensions - checksums still match
+        run: |
+          jq -r '.[] | [.id, .url, .sha256] | @tsv' nexora/extensions/builtin.json | while IFS=$'\t' read -r id url sha; do
+            actual="$( curl --fail --silent --show-error --location --retry 3 "${url}" | sha256sum | cut -d' ' -f1 )"
+            if [[ "${actual}" != "${sha}" ]]; then
+              echo "::error::${id}: expected ${sha}, got ${actual}"
+              exit 1
+            fi
+            echo "${id} ok"
+          done

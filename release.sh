@@ -18,7 +18,7 @@ if [[ $( gh release view "${RELEASE_VERSION}" --repo "${ASSETS_REPOSITORY}" 2>&1
 
   . ./utils.sh
 
-  APP_NAME_LC="$( echo "${APP_NAME}" | awk '{print tolower($0)}' )"
+  APP_NAME_LC="${APP_NAME_LC:-nexora-ide}"
   VERSION="${RELEASE_VERSION%-insider}"
 
   if [[ "${VSCODE_QUALITY}" == "insider" ]]; then

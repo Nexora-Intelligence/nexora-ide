@@ -56,10 +56,14 @@ if [[ -n "${CERTIFICATE_OSX_P12_DATA}" ]]; then
   cd ..
 fi
 
+if [[ -z "${CERTIFICATE_OSX_P12_DATA}" ]]; then
+  . ./nexora/adhoc_sign.sh
+fi
+
 if [[ "${SHOULD_BUILD_ZIP}" != "no" ]]; then
   echo "Building and moving ZIP"
   cd "VSCode-darwin-${VSCODE_ARCH}"
-  zip -r -X -y "../assets/${APP_NAME}-darwin-${VSCODE_ARCH}-${RELEASE_VERSION}.zip" ./*.app
+  zip -r -X -y "../assets/${APP_NAME_LC}-darwin-${VSCODE_ARCH}-${RELEASE_VERSION}.zip" ./*.app
   cd ..
 fi
 
@@ -67,13 +71,13 @@ if [[ -n "${CERTIFICATE_OSX_P12_DATA}" && "${SHOULD_BUILD_DMG}" != "no" ]]; then
   echo "Building and moving DMG"
   pushd "VSCode-darwin-${VSCODE_ARCH}"
   npx create-dmg ./*.app .
-  mv ./*.dmg "../assets/${APP_NAME}.${VSCODE_ARCH}.${RELEASE_VERSION}.dmg"
+  mv ./*.dmg "../assets/${APP_NAME_LC}.${VSCODE_ARCH}.${RELEASE_VERSION}.dmg"
   popd
 fi
 
 if [[ "${SHOULD_BUILD_SRC}" == "yes" ]]; then
-  git archive --format tar.gz --output="./assets/${APP_NAME}-${RELEASE_VERSION}-src.tar.gz" HEAD
-  git archive --format zip --output="./assets/${APP_NAME}-${RELEASE_VERSION}-src.zip" HEAD
+  git archive --format tar.gz --output="./assets/${APP_NAME_LC}-${RELEASE_VERSION}-src.tar.gz" HEAD
+  git archive --format zip --output="./assets/${APP_NAME_LC}-${RELEASE_VERSION}-src.zip" HEAD
 fi
 
 if [[ -n "${CERTIFICATE_OSX_P12_DATA}" ]]; then

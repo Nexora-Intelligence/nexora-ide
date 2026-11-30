@@ -19,6 +19,9 @@ if [[ "${SHOULD_BUILD}" == "yes" ]]; then
 
   npm run gulp vscode-min-prepack
 
+  # built-in Nexora extensions
+  . ../nexora/bundle_extensions.sh
+
   if [[ "${OS_NAME}" == "osx" ]]; then
     # remove win32 node modules
     rm -f .build/extensions/ms-vscode.js-debug/src/win32-app-container-tokens.*.node
@@ -32,6 +35,8 @@ if [[ "${SHOULD_BUILD}" == "yes" ]]; then
     find "../VSCode-darwin-${VSCODE_ARCH}" -print0 | xargs -0 touch -c
 
     . ../build_cli.sh
+
+    . ../nexora/build_engine.sh
 
     VSCODE_PLATFORM="darwin"
   elif [[ "${OS_NAME}" == "windows" ]]; then
@@ -73,6 +78,8 @@ if [[ "${SHOULD_BUILD}" == "yes" ]]; then
       find "../VSCode-linux-${VSCODE_ARCH}" -print0 | xargs -0 touch -c
 
       . ../build_cli.sh
+
+      . ../nexora/build_engine.sh
     fi
 
     VSCODE_PLATFORM="linux"

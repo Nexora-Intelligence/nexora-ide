@@ -1,0 +1,41 @@
+{
+  "nameShort": "Nexora IDE",
+  "nameLong": "Nexora IDE",
+  "applicationName": "nexora-ide",
+  "dataFolderName": ".nexora-ide",
+  "linuxIconName": "nexora-ide",
+  "urlProtocol": "nexora-ide",
+  "serverApplicationName": "nexora-ide-server",
+  "serverDataFolderName": ".nexora-ide-server",
+  "tunnelApplicationName": "nexora-ide-tunnel",
+  "darwinBundleIdentifier": "ai.nexoracode.ide",
+  "win32AppUserModelId": "NexoraIntelligence.NexoraIDE",
+  "win32DirName": "Nexora IDE",
+  "win32MutexName": "nexoraide",
+  "win32NameVersion": "Nexora IDE",
+  "win32RegValueName": "NexoraIDE",
+  "win32ShellNameShort": "Nexora IDE",
+  "win32AppId": "{{AB317EAB-F4DE-41BF-AD01-0E0BCE5D9170}",
+  "win32x64AppId": "{{DBD15BFF-72FB-4368-8F22-65C02DC35949}",
+  "win32arm64AppId": "{{D6DC2E4F-C818-4B07-A571-2EAA2ED008A9}",
+  "win32UserAppId": "{{25894D33-E784-42E8-A5EE-3CE5ADF943EE}",
+  "win32x64UserAppId": "{{275F013B-A156-401A-A379-7A590CAE0DB8}",
+  "win32arm64UserAppId": "{{77C83307-FBDE-419A-A91B-2BF639FC0DBA}",
+  "win32TunnelServiceMutex": "nexoraide-tunnelservice",
+  "win32TunnelMutex": "nexoraide-tunnel",
+  "win32ContextMenu": {
+    "x64": {
+      "clsid": "0B8D3482-7C04-4934-87AD-955D6675E045"
+    },
+    "arm64": {
+      "clsid": "8D00F4F6-1580-4119-9EEC-A0768E13F66A"
+    }
+  },
+  "licenseUrl": "https://github.com/Nexora-Intelligence/nexora-ide/blob/main/LICENSE",
+  "reportIssueUrl": "https://github.com/Nexora-Intelligence/nexora-ide/issues/new",
+  "linkProtectionTrustedDomains": [
+    "https://open-vsx.org",
+    "https://nexoracode.ai",
+    "https://nexoraintelligence.io"
+  ]
+}

@@ -1,221 +1,121 @@
-<div id="vscodium-logo" align="center">
-   <br />
-   <img src="./icons/stable/codium_cnl.svg" alt="VSCodium Logo" width="200"/>
-   <h1>VSCodium</h1>
-   <h3>Free/Libre Open Source Software Binaries of Visual Studio Code</h3>
-</div>
+# Nexora IDE
 
-<div id="badges" align="center">
+Nexora IDE is a code editor built on the open-source core of VS Code, with the
+Nexora Code agent built in and a native Rust engine for fast codebase search.
+It is made the same way as Cursor, Antigravity and Kiro: take VS Code's MIT
+source, change it, and ship it under your own name.
 
-[![current release](https://img.shields.io/github/release/vscodium/vscodium.svg)](https://github.com/vscodium/vscodium/releases)
-[![license](https://img.shields.io/github/license/VSCodium/vscodium.svg)](https://github.com/VSCodium/vscodium/blob/master/LICENSE)
-[![Gitter](https://img.shields.io/gitter/room/vscodium/vscodium.svg)](https://gitter.im/VSCodium/Lobby)
-[![codium](https://snapcraft.io//codium/badge.svg)](https://snapcraft.io/codium)
-[![codium](https://snapcraft.io//codium/trending.svg?name=0)](https://snapcraft.io/codium)
+## How it is built
 
-</div>
+This repository does not contain VS Code's source. It contains a recipe:
 
-**This is not a fork. This is a repository of scripts to automatically build [Microsoft's `vscode` repository](https://github.com/microsoft/vscode) into freely-licensed binaries with a community-driven default configuration.**
+1. `upstream/stable.json` pins one VS Code release (tag + commit).
+2. `get_repo.sh` fetches that commit from `microsoft/vscode`.
+3. `prepare_vscode.sh` applies the patch set in `patches/` and the Nexora
+   identity in `nexora/product.json`.
+4. `build.sh` compiles and packages the app, adds the built-in Nexora
+   extensions, and builds the Rust engine into it.
 
-## Table of Contents
+The recipe is a fork of [VSCodium](https://github.com/VSCodium/vscodium), whose
+patches remove Microsoft branding, telemetry and Copilot, and point the
+extension store at [Open VSX](https://open-vsx.org). Starting there means a new
+VS Code release is taken by merging VSCodium, not by re-porting patches by hand.
 
-- [Download/Install](#download-install)
-   - [Install with Brew](#install-with-brew)
-   - [Install with Windows Package Manager (WinGet)](#install-with-winget)
-   - [Install with Chocolatey](#install-with-choco)
-   - [Install with Scoop](#install-with-scoop)
-   - [Install with snap](#install-with-snap)
-   - [Install with Package Manager](#install-with-package-manager)
-   - [Install on Arch Linux](#install-on-arch-linux)
-   - [Flatpak Option](#flatpak)
-- [Build](#build)
-- [Why Does This Exist](#why)
-- [More Info](#more-info)
-- [Supported Platforms](#supported-platforms)
-- [Previously Supported Platforms](#previously-supported-platforms)
+## What Nexora adds
 
-## <a id="download-install"></a>Download/Install
+| Path | What it is |
+| --- | --- |
+| `nexora/product.json` | Name, bundle identifier, data folders, URL scheme, Windows IDs |
+| `nexora/icons/` | Icon source (`nexora-ide.svg`) and `make_icons.sh`, which regenerates every platform icon |
+| `nexora/extensions/builtin.json` | Extensions shipped built in, pinned by version and SHA-256 (Nexora Code) |
+| `nexora/extensions/nexora-ide/` | The IDE's own built-in extension: engine search commands and the agent bridge |
+| `engine/` | `nexora-engine`, the Rust engine (CLI + MCP server) |
+| `nexora/*.sh` | Build hooks called from the VSCodium scripts |
+| `.github/workflows/` | `build-macos.yml` (the app) and `checks.yml` (engine, extension, scripts) |
 
-:tada: :tada:
-Download latest release here:
-[stable](https://github.com/VSCodium/vscodium/releases) or
-[insiders](https://github.com/VSCodium/vscodium-insiders/releases)
-:tada: :tada:
+Everything else is VSCodium's, changed in as few places as possible so that
+merges from upstream stay small. `git diff upstream/master -- '*.sh'` shows
+every change to their scripts.
 
-[More info / helpful tips are here.](https://github.com/VSCodium/vscodium/blob/master/docs/index.md)
+## The engine
 
+`nexora-engine` is a single Rust binary shipped at `<app>/bin/nexora-engine`:
 
-#### <a id="install-with-brew"></a>Install with Brew (Mac)
-
-If you are on a Mac and have [Homebrew](https://brew.sh/) installed:
-```bash
-# stable
-brew install --cask vscodium
-
-# insiders
-brew install --cask vscodium@insiders
+```
+nexora-engine search <pattern> [--root DIR] [--path SUBPATH] [--regex] [-i] [--max N] [--json]
+nexora-engine files  [query]   [--root DIR] [--path SUBPATH] [--max N] [--json]
+nexora-engine mcp     --root DIR
 ```
 
-#### <a id="install-with-winget"></a>Install with Windows Package Manager (WinGet)
+It walks the workspace in parallel, honours `.gitignore`, skips hidden and
+binary files, never follows symlinks, and refuses any path outside `--root`.
 
-If you use Windows and have [Windows Package Manager](https://github.com/microsoft/winget-cli) installed:
-```cmd
-:: stable
-winget install -e --id VSCodium.VSCodium
+In the editor, the command palette has **Nexora IDE: Search Workspace (Engine)**
+and **Nexora IDE: Find File (Engine)**. **Nexora IDE: Connect Engine to the
+Nexora Code Agent** registers the engine as an MCP server for the agent by
+writing `.nexora/mcp.json` in the open folder; Nexora Code then asks for
+approval before starting it. The registration is per folder because Nexora Code
+starts MCP servers in the home folder and does not tell them which folder is
+open, so the server has to be pinned with `--root`.
 
-:: insider
-winget install -e --id VSCodium.VSCodium.Insiders
+```
+cd engine && cargo test
+cd nexora/extensions/nexora-ide && npm test    # uses engine/target/debug if built
 ```
 
-#### <a id="install-with-choco"></a>Install with Chocolatey (Windows)
+## Building the app
 
-If you use Windows and have [Chocolatey](https://chocolatey.org) installed (thanks to [@Thilas](https://github.com/Thilas)):
-```cmd
-:: stable
-choco install vscodium
+Builds run on GitHub Actions: **Actions → Build - macOS → Run workflow**, or
 
-:: insider
-choco install vscodium-insiders
+```
+gh workflow run build-macos.yml -f arch=arm64
+gh run download <run-id> -n nexora-ide-darwin-arm64
 ```
 
-#### <a id="install-with-scoop"></a>Install with Scoop (Windows)
+The artifact holds `nexora-ide-darwin-arm64-<version>.zip` with `Nexora IDE.app`.
+A build needs roughly 30 GB of disk and an hour; `dev/build.sh` runs the same
+steps locally on a machine that has the room.
 
-If you use Windows and have [Scoop](https://scoop.sh) installed:
-```bash
-scoop bucket add extras
-scoop install vscodium
+Without signing secrets the app is ad-hoc signed. It runs, but macOS quarantines
+anything downloaded through a browser, so after downloading:
+
+```
+xattr -cr "Nexora IDE.app"
 ```
 
-#### <a id="install-with-snap"></a>Install with snap (GNU/Linux)
+To ship it to other people, add the `CERTIFICATE_OSX_*` secrets named in
+`build-macos.yml` (an Apple Developer ID certificate and an app-specific
+password); the build then signs and notarizes.
 
-VSCodium is available in the [Snap Store](https://snapcraft.io/) as [Codium](https://snapcraft.io/codium), thanks to the help of the [Snapcrafters](https://github.com/snapcrafters/codium) community.
-If your GNU/Linux distribution has support for [snaps](https://snapcraft.io/docs/installing-snapd):
+## Taking a new VS Code release
 
-```bash
-snap install codium --classic
+```
+git fetch upstream
+git merge upstream/master
 ```
 
-#### <a id="install-with-package-manager"></a>Install with Package Manager (GNU/Linux)
+Resolve conflicts in favour of the Nexora values, keep the deleted VSCodium
+files deleted (`docs/`, `stores/`, their workflows), then run the macOS build.
+To change which Nexora Code version ships, edit `nexora/extensions/builtin.json`
+(`checks.yml` verifies the checksum).
 
-You can always install using the downloads (deb, rpm, tar) on the releases page for [stable](https://github.com/VSCodium/vscodium/releases) or [insiders](https://github.com/VSCodium/vscodium-insiders/releases), but you can also install using your favorite package manager and get automatic updates.
+## Not done yet
 
-[@paulcarroty](https://github.com/paulcarroty) has set up a repository with instructions for `apt`, `dnf` and `zypper` [here](https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo).
+- **Updates.** Auto-update is off: `nexora/apply_product.sh` removes the update
+  feed unless `NEXORA_UPDATE_URL` and `NEXORA_DOWNLOAD_URL` are set, so the app
+  can never be offered a VSCodium build as an update. A Nexora feed is needed.
+- **Linux and Windows.** The scripts carry the Nexora identity for both, but
+  only macOS has a workflow and has been built.
+- **File-type icons.** The document icons macOS shows for source files
+  (`src/stable/resources/darwin/*.icns` other than `code.icns`) are still
+  VSCodium's.
+- **Remote and tunnels.** Remote server builds and the tunnel CLI are switched
+  off in the workflow.
+- **Microsoft-only extensions.** As with every VS Code fork, extensions licensed
+  for Microsoft's builds only (Pylance, C# Dev Kit, Remote-SSH) cannot be
+  installed; Open VSX has open alternatives for most.
 
-Any issues installing VSCodium using your package manager should be directed to that repository's issue tracker.
+## Licence
 
-#### <a id="install-on-arch-linux"></a>Install on Arch Linux
-
-VSCodium is available in [AUR](https://wiki.archlinux.org/index.php/Arch_User_Repository), maintained by [@binex-dsk](https://github.com/binex-dsk) as package [vscodium-bin](https://aur.archlinux.org/packages/vscodium-bin/) (stable) and as [vscodium-insiders-bin](https://aur.archlinux.org/packages/vscodium-insiders-bin).
-
-If you want to save disk space by having VSCodium use the Electron system-wide, you also have [vscodium-electron](https://aur.archlinux.org/packages/vscodium-electron),
-maintained by [@m00nw4tch3r](https://aur.archlinux.org/account/m00nw4tch3r).
-
-An alternative package [vscodium-git](https://aur.archlinux.org/packages/vscodium-git/), maintained by [@cedricroijakkers](https://github.com/cedricroijakkers), is also available should you wish to compile from source yourself.
-
-#### <a id="flatpak"></a>Flatpak Option (GNU/Linux)
-
-VSCodium is available as a Flatpak app [here](https://flathub.org/apps/details/com.vscodium.codium) and the build repo is [here](https://github.com/flathub/com.vscodium.codium).
-If your distribution has support for [flatpak](https://flathub.org), and you have enabled the [flathub repo](https://flatpak.org/setup/):
-
-```bash
-flatpak install flathub com.vscodium.codium
-flatpak run com.vscodium.codium
-```
-
-## <a id="build"></a>Build
-
-Build instructions can be found [here](https://github.com/VSCodium/vscodium/blob/master/docs/howto-build.md)
-
-## <a id="why"></a>Why Does This Exist
-
-This repository contains build files to generate free release binaries of Microsoft's Visual Studio Code. When we speak of "free software", we're talking about freedom, not price.
-
-Microsoft's releases of Visual Studio Code are licensed under [this not-FLOSS license](https://code.visualstudio.com/license) and contain telemetry/tracking. According to [this comment](https://github.com/Microsoft/vscode/issues/60#issuecomment-161792005) from a Visual Studio Code maintainer:
-
-> When we [Microsoft] build Visual Studio Code, we do exactly this. We clone the vscode repository, we lay down a customized product.json that has Microsoft specific functionality (telemetry, gallery, logo, etc.), and then produce a build that we release under our license.
->
-> When you clone and build from the vscode repo, none of these endpoints are configured in the default product.json. Therefore, you generate a "clean" build, without the Microsoft customizations, which is by default licensed under the MIT license
-
-This repo exists so that you don't have to download+build from source. The build scripts in this repo clone Microsoft's vscode repo, run the build commands, and upload the resulting binaries to [GitHub releases](https://github.com/VSCodium/vscodium/releases). __These binaries are licensed under the MIT license. Telemetry is disabled.__
-
-If you want to build from source yourself, head over to [Microsoft's vscode repo](https://github.com/Microsoft/vscode) and follow their [instructions](https://github.com/Microsoft/vscode/wiki/How-to-Contribute#build-and-run). This repo exists to make it easier to get the latest version of MIT-licensed Visual Studio Code.
-
-Microsoft's build process (which we are running to build the binaries) does download additional files. Those packages downloaded during build are:
-
-- Pre-built extensions from the GitHub:
-   - [ms-vscode.js-debug-companion](https://github.com/microsoft/vscode-js-debug-companion)
-   - [ms-vscode.js-debug](https://github.com/microsoft/vscode-js-debug)
-   - [ms-vscode.vscode-js-profile-table](https://github.com/microsoft/vscode-js-profile-visualizer)
-- From [Electron releases](https://github.com/electron/electron/releases) (using [gulp-atom-electron](https://github.com/joaomoreno/gulp-atom-electron))
-   - electron
-   - ffmpeg
-
-## <a id="more-info"></a>More Info
-
-### Documentation
-
-For more information on getting all the telemetry disabled, tips for migrating from Visual Studio Code to VSCodium and more, have a look at [the Docs page](https://github.com/VSCodium/vscodium/blob/master/docs/index.md) page.
-
-### Troubleshooting
-
-If you have any issue, please check [the Troubleshooting page](https://github.com/VSCodium/vscodium/blob/master/docs/troubleshooting.md) or the existing issues.
-
-### Extensions and the Marketplace
-
-According to the Visual Studio Marketplace [Terms of Use](https://aka.ms/vsmarketplace-ToU), _you may only install and use Marketplace Offerings with Visual Studio Products and Services._ For this reason, VSCodium uses [open-vsx.org](https://open-vsx.org/), an open source registry for Visual Studio Code extensions. See the [Extensions + Marketplace](https://github.com/VSCodium/vscodium/blob/master/docs/index.md#extensions-marketplace) section on the Docs page for more details.
-
-Please note that some Visual Studio Code extensions have licenses that restrict their use to the official Visual Studio Code builds and therefore do not work with VSCodium. See [this note](https://github.com/VSCodium/vscodium/blob/master/docs/extensions.md#proprietary-debugging-tools) on the Docs page for what's been found so far and possible workarounds.
-
-### How are the VSCodium binaries built?
-
-If you would like to see the commands we run to build `vscode` into VSCodium binaries, have a look at the workflow files in `.github/workflows` for Windows, GNU/Linux and macOS. These build files call all the other scripts in the repo. If you find something that doesn't make sense, feel free to ask about it [on Gitter](https://gitter.im/VSCodium/Lobby).
-
-The builds are run every day, but exit early if there isn't a new release from Microsoft.
-
-## <a id="supported-platforms"></a>Supported Platforms
-
-The minimal version is limited by the core component Electron, you may want to check its [platform prerequisites](https://www.electronjs.org/docs/latest/development/build-instructions-gn#platform-prerequisites).
-
-- [x] macOS (`zip`, `dmg`) macOS 12 or newer x64
-- [x] macOS (`zip`, `dmg`) macOS 12 or newer arm64
-- [x] GNU/Linux x64 (`deb`, `rpm`, `AppImage`, `snap`, `tar.gz`)
-- [x] GNU/Linux arm64 (`deb`, `rpm`, `snap`, `tar.gz`)
-- [x] GNU/Linux riscv64 (`tar.gz`)
-- [x] GNU/Linux loong64 (`tar.gz`)
-- [x] GNU/Linux ppc64le (`tar.gz`)
-- [x] Windows 10 / Server 2012 R2 or newer x64
-- [x] Windows 10 / Server 2012 R2 or newer arm64
-
-## <a id="previously-supported-platforms"></a>Previously Supported Platforms
-
-- Windows 32bits:
-   - Latest available: [v1.83.1.23285](https://github.com/VSCodium/vscodium/releases/tag/1.83.1.23285).
-
-## <a id="thanks"></a>Special thanks
-
-<table>
-   <tr>
-      <td><a href="https://github.com/jaredreich" target="_blank">@jaredreich</a></td>
-      <td>for the logo</td>
-   </tr>
-   <tr>
-      <td><a href="https://github.com/PalinuroSec" target="_blank">@PalinuroSec</a></td>
-      <td>for CDN and domain name</td>
-   </tr>
-   <tr>
-      <td><a href="https://www.macstadium.com" target="_blank"><img src="https://images.prismic.io/macstadium/66fbce64-707e-41f3-b547-241908884716_MacStadium_Logo.png?w=128&q=75" width="128" height="49" alt="MacStadium logo" /></a></td>
-      <td>for providing a Mac mini M1</td>
-   </tr>
-   <tr>
-      <td><a href="https://github.com/daiyam" target="_blank">@daiyam</a></td>
-      <td>for macOS certificate</td>
-   </tr>
-   <tr>
-      <td><a href="https://signpath.org/" target="_blank"><img src="https://avatars.githubusercontent.com/u/34448643" height="30" alt="SignPath logo" /></a></td>
-      <td>free code signing on Windows provided by <a href="https://signpath.io/" target="_blank">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank">SignPath Foundation</a></td>
-   </tr>
-</table>
-
-## <a id="license"></a>License
-
-[MIT](https://github.com/VSCodium/vscodium/blob/master/LICENSE)
+MIT, as are VS Code's source and VSCodium. See [LICENSE](LICENSE). Nexora Code
+is a separate product under its own licence.

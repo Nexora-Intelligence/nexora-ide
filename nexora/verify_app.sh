@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Run from the repository root after build.sh. Fails the build if the packaged
+# macOS app is not actually Nexora IDE: wrong identity, a missing built-in
+# extension, a missing or broken engine, or an inherited update feed.
+set -euo pipefail
+
+APP="VSCode-darwin-${VSCODE_ARCH}/Nexora IDE.app"
+RES="${APP}/Contents/Resources/app"
+
+fail() {
+  echo "verify_app: $1" >&2
+  exit 1
+}
+
+[[ -d "${APP}" ]] || fail "app not found at ${APP} (found: $( ls "VSCode-darwin-${VSCODE_ARCH}" 2>/dev/null | tr '\n' ' ' ))"
+
+PRODUCT="${RES}/product.json"
+[[ "$( jq -r '.nameLong' "${PRODUCT}" )" == "Nexora IDE" ]] || fail "product.json nameLong is not Nexora IDE"
+[[ "$( jq -r '.applicationName' "${PRODUCT}" )" == "nexora-ide" ]] || fail "product.json applicationName is not nexora-ide"
+[[ "$( jq -r '.dataFolderName' "${PRODUCT}" )" == ".nexora-ide" ]] || fail "product.json dataFolderName is not .nexora-ide"
+[[ "$( jq -r '.extensionsGallery.serviceUrl' "${PRODUCT}" )" == "https://open-vsx.org/vscode/gallery" ]] || fail "extension gallery is not Open VSX"
+[[ "$( jq -r '.updateUrl // ""' "${PRODUCT}" )" != *VSCodium* ]] || fail "product.json still points at VSCodium's update feed"
+
+BUNDLE_ID="$( /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${APP}/Contents/Info.plist" )"
+[[ "${BUNDLE_ID}" == "ai.nexoracode.ide" ]] || fail "bundle identifier is ${BUNDLE_ID}"
+
+while IFS=$'\t' read -r NAME ID VERSION; do
+  MANIFEST="${RES}/extensions/${NAME}/package.json"
+  [[ -f "${MANIFEST}" ]] || fail "built-in extension ${ID} is missing"
+  FOUND="$( jq -r '"\(.publisher).\(.name)@\(.version)"' "${MANIFEST}" )"
+  [[ "${FOUND}" == "${ID}@${VERSION}" ]] || fail "built-in extension ${NAME} is ${FOUND}, expected ${ID}@${VERSION}"
+  echo "built-in: ${FOUND}"
+done < <( jq -r '.[] | [.name, .id, .version] | @tsv' nexora/extensions/builtin.json )
+
+[[ -f "${RES}/extensions/nexora-ide/extension.js" ]] || fail "the Nexora IDE extension is missing"
+[[ ! -e "${RES}/extensions/nexora-ide/test" ]] || fail "extension tests were shipped"
+
+ENGINE="${RES}/bin/nexora-engine"
+[[ -x "${ENGINE}" ]] || fail "engine binary is missing"
+file "${ENGINE}"
+if [[ "$( uname -m )" == "${VSCODE_ARCH/x64/x86_64}" ]]; then
+  "${ENGINE}" --version
+  HITS="$( "${ENGINE}" search "Nexora IDE" --root "${RES}" --path product.json --json | jq '.matches | length' )"
+  [[ "${HITS}" -ge 1 ]] || fail "engine search returned no matches"
+  echo "engine search ok (${HITS} matches)"
+fi
+
+echo "verify_app: ${APP} looks right"
