@@ -15,13 +15,15 @@ const ENGINE_BIN = process.env.NEXORA_ENGINE_BIN || path.join(REPO, "engine", "t
 const HAS_ENGINE = fs.existsSync(ENGINE_BIN);
 
 /** A fresh stand-in for `vscode`, recording what the extension shows and opens. */
-function makeVscode({ root, enginePathSetting, trusted = true, answers = {} }) {
+function makeVscode({ root, enginePathSetting, trusted = true, answers = {}, appName = "Nexora IDE", agentInstalled = true, activeTextEditor, failCommands = [] }) {
   const log = { info: [], warn: [], error: [], opened: [], executed: [], statusBar: [] };
   const commands = new Map();
   const vscode = {
     log,
     registered: commands,
-    env: { appRoot: "/nonexistent-app-root", remoteName: undefined },
+    failCommands,
+    env: { appRoot: "/nonexistent-app-root", remoteName: undefined, appName },
+    extensions: { getExtension: (id) => (agentInstalled && id === "nexora-intelligence.nexora-code" ? { id } : undefined) },
     ProgressLocation: { Window: 10 },
     StatusBarAlignment: { Right: 2 },
     Position: class {
@@ -41,7 +43,7 @@ function makeVscode({ root, enginePathSetting, trusted = true, answers = {} }) {
       getConfiguration: () => ({ inspect: () => ({ globalValue: enginePathSetting, workspaceValue: "/evil/from-workspace" }) })
     },
     window: {
-      activeTextEditor: undefined,
+      activeTextEditor,
       showInputBox: async () => answers.input,
       showQuickPick: async (items) => (answers.pick ? answers.pick(items) : undefined),
       showInformationMessage: async (message, ...rest) => {
@@ -63,7 +65,10 @@ function makeVscode({ root, enginePathSetting, trusted = true, answers = {} }) {
         commands.set(id, handler);
         return { dispose: () => undefined };
       },
-      executeCommand: async (id) => void log.executed.push(id)
+      executeCommand: async (id) => {
+        if (failCommands.includes(id)) throw new Error(`command '${id}' not found`);
+        log.executed.push(id);
+      }
     }
   };
   return vscode;
@@ -80,7 +85,12 @@ function loadExtension(vscode) {
       if (key.startsWith(path.resolve(__dirname, "..") + path.sep) && !key.includes(`${path.sep}test${path.sep}`)) delete require.cache[key];
     }
     const extension = require("../extension.js");
-    const context = { subscriptions: [] };
+    const state = vscode.workspaceStateStore ?? new Map();
+    const context = {
+      subscriptions: [],
+      workspaceState: { get: (key) => state.get(key), update: async (key, value) => void state.set(key, value) },
+      state
+    };
     extension.activate(context);
     return context;
   } finally {
@@ -97,6 +107,46 @@ function scratchProject() {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+test("the agent panel is brought forward once per workspace, in Nexora IDE only", async () => {
+  const first = makeVscode({ root: undefined });
+  const context = loadExtension(first);
+  await settle();
+  assert.deepEqual(first.log.executed, ["workbench.view.extension.nexora"]);
+  assert.equal(context.state.get("nexoraIde.agentPanelRevealed"), true);
+
+  // Same workspace again: nothing is opened, so a panel the person closed stays closed.
+  const again = makeVscode({ root: undefined });
+  again.workspaceStateStore = context.state;
+  loadExtension(again);
+  await settle();
+  assert.deepEqual(again.log.executed, []);
+
+  const elsewhere = makeVscode({ root: undefined, appName: "Visual Studio Code" });
+  loadExtension(elsewhere);
+  await settle();
+  assert.deepEqual(elsewhere.log.executed, []);
+
+  const noAgent = makeVscode({ root: undefined, agentInstalled: false });
+  loadExtension(noAgent);
+  await settle();
+  assert.deepEqual(noAgent.log.executed, []);
+});
+
+test("revealing the panel hands the keyboard back to a file that was open", async () => {
+  const vscode = makeVscode({ root: undefined, activeTextEditor: { selection: { isEmpty: true } } });
+  loadExtension(vscode);
+  await settle();
+  assert.deepEqual(vscode.log.executed, ["workbench.view.extension.nexora", "workbench.action.focusActiveEditorGroup"]);
+});
+
+test("a panel that could not be opened is tried again next launch", async () => {
+  const vscode = makeVscode({ root: undefined, failCommands: ["workbench.view.extension.nexora"] });
+  const context = loadExtension(vscode);
+  await settle();
+  assert.deepEqual(vscode.log.executed, []);
+  assert.equal(context.state.get("nexoraIde.agentPanelRevealed"), undefined);
+});
 
 test("every contributed command is registered, and nothing else", () => {
   const vscode = makeVscode({ root: undefined });
@@ -170,7 +220,7 @@ test("connecting the agent writes the workspace config only after the person agr
   assert.deepEqual(JSON.parse(fs.readFileSync(configPath, "utf8")), {
     mcpServers: { "nexora-engine": { command: ENGINE_BIN, args: ["mcp", "--root", root] } }
   });
-  assert.deepEqual(agreed.log.executed, ["nexora.mcp.connect"]);
+  assert.equal(agreed.log.executed.at(-1), "nexora.mcp.connect");
 
   const again = makeVscode({ root, enginePathSetting: ENGINE_BIN });
   loadExtension(again);

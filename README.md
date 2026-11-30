@@ -51,6 +51,20 @@ nexora-engine mcp     --root DIR
 It walks the workspace in parallel, honours `.gitignore`, skips hidden and
 binary files, never follows symlinks, and refuses any path outside `--root`.
 
+## The agent panel
+
+Nexora Code lives in the right-hand (secondary) side bar, with its chat taking
+the panel and its other sections collapsed underneath. Three pieces make that
+the starting layout:
+
+- `patches/user/00-nexora-agent-in-secondary-sidebar.patch` registers the
+  extension's view container in the secondary side bar, whatever its manifest
+  says, so the placement survives extension updates.
+- `primaryView` in `nexora/extensions/builtin.json` makes the bundling step
+  mark every other view of the extension as collapsed.
+- The built-in `nexora-ide` extension brings the panel forward the first time
+  a folder is opened. After that the editor restores what the person left.
+
 In the editor, the command palette has **Nexora IDE: Search Workspace (Engine)**
 and **Nexora IDE: Find File (Engine)**. **Nexora IDE: Connect Engine to the
 Nexora Code Agent** registers the engine as an MCP server for the agent by

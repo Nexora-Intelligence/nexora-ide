@@ -226,7 +226,35 @@ async function connectAgent() {
   }
 }
 
+const AGENT_EXTENSION = "nexora-intelligence.nexora-code";
+/** The open command VS Code registers for the agent's view container (`viewsContainers` id `nexora`). */
+const OPEN_AGENT_COMMAND = "workbench.view.extension.nexora";
+const REVEALED_KEY = "nexoraIde.agentPanelRevealed";
+
+/**
+ * Brings the Nexora Code panel forward the first time a folder (or an empty
+ * window) is opened in Nexora IDE, so the agent is there without anyone
+ * looking for it. Once per workspace: after that the editor restores whatever
+ * the person left, including a panel they closed.
+ */
+async function revealAgentOnce(context) {
+  if (vscode.env.appName !== "Nexora IDE") return;
+  if (context.workspaceState.get(REVEALED_KEY)) return;
+  if (!vscode.extensions.getExtension(AGENT_EXTENSION)) return;
+  const wasEditing = Boolean(vscode.window.activeTextEditor);
+  try {
+    await vscode.commands.executeCommand(OPEN_AGENT_COMMAND);
+    // Opening the panel takes the keyboard; give it back to a file that was already open.
+    if (wasEditing) await vscode.commands.executeCommand("workbench.action.focusActiveEditorGroup");
+    await context.workspaceState.update(REVEALED_KEY, true);
+  } catch {
+    // The agent is disabled or its panel is not registered yet: try again on the next launch.
+  }
+}
+
 function activate(context) {
+  void revealAgentOnce(context);
+
   context.subscriptions.push(
     vscode.commands.registerCommand("nexoraIde.engine.search", searchWorkspace),
     vscode.commands.registerCommand("nexoraIde.engine.findFile", findFile),

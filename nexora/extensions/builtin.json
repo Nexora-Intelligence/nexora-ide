@@ -4,6 +4,7 @@
     "id": "nexora-intelligence.nexora-code",
     "version": "1.17.0",
     "url": "https://open-vsx.org/api/nexora-intelligence/nexora-code/1.17.0/file/nexora-intelligence.nexora-code-1.17.0.vsix",
-    "sha256": "abde4ec049ed9da96316cdc5cd54b65029691225ee023b8c7f37bd90467a266f"
+    "sha256": "abde4ec049ed9da96316cdc5cd54b65029691225ee023b8c7f37bd90467a266f",
+    "primaryView": "nexora.chat"
   }
 ]

@@ -13,7 +13,7 @@ fi
 # 1. Extensions pinned in nexora/extensions/builtin.json (downloaded, checksum-verified).
 NEXORA_EXT_TMP="$( mktemp -d )"
 
-while IFS=$'\t' read -r EXT_NAME EXT_ID EXT_VERSION EXT_URL EXT_SHA; do
+while IFS=$'\t' read -r EXT_NAME EXT_ID EXT_VERSION EXT_URL EXT_SHA EXT_PRIMARY_VIEW; do
   echo "Bundling ${EXT_ID}@${EXT_VERSION}"
 
   EXT_VSIX="${NEXORA_EXT_TMP}/${EXT_NAME}.vsix"
@@ -33,9 +33,22 @@ while IFS=$'\t' read -r EXT_NAME EXT_ID EXT_VERSION EXT_URL EXT_SHA; do
     exit 1
   fi
 
+  # An extension with a primary view opens with that view taking the panel and
+  # its other views collapsed beneath it, instead of every view sharing the
+  # height equally. Only the starting state changes; people can expand them.
+  if [[ -n "${EXT_PRIMARY_VIEW}" ]]; then
+    EXT_MANIFEST="${NEXORA_EXT_TMP}/${EXT_NAME}/extension/package.json"
+    if [[ "$( jq --arg view "${EXT_PRIMARY_VIEW}" '[.contributes.views[]?[]? | select(.id == $view)] | length' "${EXT_MANIFEST}" )" != "1" ]]; then
+      echo "${EXT_ID} has no view ${EXT_PRIMARY_VIEW}: update primaryView in nexora/extensions/builtin.json" >&2
+      exit 1
+    fi
+    jsonTmp=$( jq --arg view "${EXT_PRIMARY_VIEW}" '.contributes.views |= with_entries(.value |= map(if .id == $view then . else . + { visibility: "collapsed" } end))' "${EXT_MANIFEST}" )
+    printf '%s\n' "${jsonTmp}" > "${EXT_MANIFEST}" && unset jsonTmp
+  fi
+
   rm -rf "${NEXORA_EXT_DEST:?}/${EXT_NAME}"
   mv "${NEXORA_EXT_TMP}/${EXT_NAME}/extension" "${NEXORA_EXT_DEST}/${EXT_NAME}"
-done < <( jq -r '.[] | [.name, .id, .version, .url, .sha256] | @tsv' ../nexora/extensions/builtin.json )
+done < <( jq -r '.[] | [.name, .id, .version, .url, .sha256, (.primaryView // "")] | @tsv' ../nexora/extensions/builtin.json )
 
 rm -rf "${NEXORA_EXT_TMP}"
 

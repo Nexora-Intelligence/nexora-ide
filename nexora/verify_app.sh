@@ -24,13 +24,18 @@ PRODUCT="${RES}/product.json"
 BUNDLE_ID="$( /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${APP}/Contents/Info.plist" )"
 [[ "${BUNDLE_ID}" == "ai.nexoracode.ide" ]] || fail "bundle identifier is ${BUNDLE_ID}"
 
-while IFS=$'\t' read -r NAME ID VERSION; do
+while IFS=$'\t' read -r NAME ID VERSION PRIMARY_VIEW; do
   MANIFEST="${RES}/extensions/${NAME}/package.json"
   [[ -f "${MANIFEST}" ]] || fail "built-in extension ${ID} is missing"
   FOUND="$( jq -r '"\(.publisher).\(.name)@\(.version)"' "${MANIFEST}" )"
   [[ "${FOUND}" == "${ID}@${VERSION}" ]] || fail "built-in extension ${NAME} is ${FOUND}, expected ${ID}@${VERSION}"
   echo "built-in: ${FOUND}"
-done < <( jq -r '.[] | [.name, .id, .version] | @tsv' nexora/extensions/builtin.json )
+  if [[ -n "${PRIMARY_VIEW}" ]]; then
+    OPEN_VIEWS="$( jq -r '[.contributes.views[]?[]? | select(.visibility != "collapsed") | .id] | join(",")' "${MANIFEST}" )"
+    [[ "${OPEN_VIEWS}" == "${PRIMARY_VIEW}" ]] || fail "${NAME} should open with only ${PRIMARY_VIEW} expanded, found: ${OPEN_VIEWS}"
+    echo "primary view: ${PRIMARY_VIEW}"
+  fi
+done < <( jq -r '.[] | [.name, .id, .version, (.primaryView // "")] | @tsv' nexora/extensions/builtin.json )
 
 [[ -f "${RES}/extensions/nexora-ide/extension.js" ]] || fail "the Nexora IDE extension is missing"
 [[ ! -e "${RES}/extensions/nexora-ide/test" ]] || fail "extension tests were shipped"
