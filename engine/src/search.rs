@@ -92,15 +92,36 @@ pub fn resolve_scope(root: &Path, sub: Option<&str>) -> Result<PathBuf, String> 
     let canon = joined
         .canonicalize()
         .map_err(|_| format!("path not found in the workspace: {sub}"))?;
-    if !canon.starts_with(root) {
+    let Ok(inside) = canon.strip_prefix(root) else {
         return Err(format!("path is outside the workspace root: {sub}"));
+    };
+    // Hidden files are never searched; say so instead of returning nothing.
+    // (Ignored paths are filtered by the walk itself: see `walker`.)
+    if inside
+        .components()
+        .any(|part| part.as_os_str().to_string_lossy().starts_with('.'))
+    {
+        return Err(format!("path is hidden and is not searched: {sub}"));
     }
     Ok(canon)
 }
 
-fn walker(scope: &Path) -> WalkParallel {
-    let mut builder = WalkBuilder::new(scope);
+/// Walks `scope` — but always starting from `root`. The hidden-file and
+/// ignore rules are not applied to the directory a walk starts in, so starting
+/// at `scope` would let a caller read `.env` or `target/` just by naming it.
+/// Starting at the root puts every entry on the way down through the filters;
+/// `filter_entry` then prunes everything that is not the scope, inside it, or
+/// on the path to it.
+fn walker(root: &Path, scope: &Path) -> WalkParallel {
+    let mut builder = WalkBuilder::new(root);
     builder.require_git(false);
+    if scope != root {
+        let scope = scope.to_path_buf();
+        builder.filter_entry(move |entry| {
+            let path = entry.path();
+            path.starts_with(&scope) || scope.starts_with(path)
+        });
+    }
     builder.build_parallel()
 }
 
@@ -149,7 +170,7 @@ pub fn search_text(
     let truncated = AtomicBool::new(false);
     let scanned = AtomicU64::new(0);
 
-    walker(scope).run(|| {
+    walker(root, scope).run(|| {
         Box::new(|entry| {
             if truncated.load(Ordering::Relaxed) {
                 return WalkState::Quit;
@@ -266,7 +287,7 @@ pub fn find_files(root: &Path, scope: &Path, query: &str, max_results: usize) ->
     let seen = AtomicUsize::new(0);
     let overflow = AtomicBool::new(false);
 
-    walker(scope).run(|| {
+    walker(root, scope).run(|| {
         Box::new(|entry| {
             let entry = match entry {
                 Ok(entry) => entry,
@@ -464,6 +485,56 @@ mod tests {
         let scope = resolve_scope(dir.path(), Some("src")).unwrap();
         let out = search_text(dir.path(), &scope, &opts("needle")).unwrap();
         assert_eq!(paths(&out), vec!["src/search/mod.rs"]);
+    }
+
+    #[test]
+    fn naming_a_hidden_or_ignored_path_as_the_scope_does_not_bypass_the_filters() {
+        let dir = project("scope-bypass");
+        dir.write(".env", b"needle=secret\n");
+        let root = dir.path();
+
+        // The front door refuses hidden paths outright.
+        for hidden in [".env", ".secret", ".secret/env"] {
+            assert!(
+                resolve_scope(root, Some(hidden))
+                    .unwrap_err()
+                    .contains("hidden"),
+                "{hidden}"
+            );
+        }
+
+        // Even handed such a scope directly, the walk does not read it.
+        for scope in [
+            ".env",
+            ".secret",
+            ".secret/env",
+            "target",
+            "target/debug/out.rs",
+            "debug.log",
+        ] {
+            let scope_path = root.join(scope);
+            assert!(scope_path.exists(), "{scope}");
+            let out = search_text(root, &scope_path, &opts("needle")).unwrap();
+            assert!(out.matches.is_empty(), "{scope}: {:?}", out.matches);
+            let files = find_files(root, &scope_path, "", 100);
+            assert!(files.files.is_empty(), "{scope}: {:?}", files.files);
+        }
+
+        // An ignored path that is not hidden resolves, and yields nothing.
+        let ignored = resolve_scope(root, Some("target")).unwrap();
+        assert!(search_text(root, &ignored, &opts("needle"))
+            .unwrap()
+            .matches
+            .is_empty());
+    }
+
+    #[test]
+    fn a_single_file_can_be_the_scope() {
+        let dir = project("scope-file");
+        let scope = resolve_scope(dir.path(), Some("docs/guide.md")).unwrap();
+        let out = search_text(dir.path(), &scope, &opts("needle")).unwrap();
+        assert_eq!(paths(&out), vec!["docs/guide.md"]);
+        assert_eq!(out.files_scanned, 1);
     }
 
     #[test]

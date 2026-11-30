@@ -407,6 +407,20 @@ mod tests {
         let dir = project("mcp-fail");
         let server = Server::new(dir.path()).unwrap();
 
+        let hidden = reply(
+            &server,
+            json!({"jsonrpc":"2.0","id":0,"method":"tools/call","params":{"name":"search_text","arguments":{"pattern":"needle","path":".secret"}}}),
+        );
+        assert_eq!(hidden["result"]["isError"], true);
+        assert!(tool_text(&hidden).contains("hidden"));
+
+        let ignored = reply(
+            &server,
+            json!({"jsonrpc":"2.0","id":0,"method":"tools/call","params":{"name":"search_text","arguments":{"pattern":"needle","path":"target"}}}),
+        );
+        assert_eq!(ignored["result"]["isError"], false);
+        assert!(tool_text(&ignored).starts_with("No matches"));
+
         let escape = reply(
             &server,
             json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_text","arguments":{"pattern":"x","path":"../.."}}}),
