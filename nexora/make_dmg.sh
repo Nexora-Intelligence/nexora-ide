@@ -1,8 +1,8 @@
 # shellcheck shell=bash
-# Sourced by build/osx/prepare_assets.sh from the repository root when no
-# Developer ID certificate is configured (with one, VSCodium's own DMG step
-# runs instead). Builds a plain drag-to-Applications disk image with hdiutil,
-# which needs no signing identity.
+# Sourced by build/osx/prepare_assets.sh from the repository root. Builds a
+# plain drag-to-Applications disk image with hdiutil. When the app was signed
+# with a Developer ID (nexora/sign_and_notarize.sh), the image is signed,
+# notarized and stapled too, so it is trusted before the app is even copied out.
 
 NEXORA_DMG_APP="${NEXORA_DMG_APP:-VSCode-darwin-${VSCODE_ARCH}/${APP_NAME}.app}"
 NEXORA_DMG_OUT="${NEXORA_DMG_OUT:-assets/${APP_NAME_LC}.${VSCODE_ARCH}.${RELEASE_VERSION}.dmg}"
@@ -33,4 +33,14 @@ for NEXORA_DMG_TRY in 1 2 3 4; do
 done
 
 rm -rf "${NEXORA_DMG_STAGE}"
+
+if [[ "${NEXORA_SIGNED}" == "yes" ]]; then
+  echo "+ signing ${NEXORA_DMG_OUT}"
+  codesign --force --sign "${CODESIGN_IDENTITY}" --timestamp --keychain "${KEYCHAIN}" "${NEXORA_DMG_OUT}"
+  nexora_notarize "${NEXORA_DMG_OUT}"
+  xcrun stapler staple "${NEXORA_DMG_OUT}"
+  xcrun stapler validate "${NEXORA_DMG_OUT}"
+  nexora_signing_cleanup
+fi
+
 echo "make_dmg: wrote ${NEXORA_DMG_OUT}"

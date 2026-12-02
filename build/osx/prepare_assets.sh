@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 
+# Nexora IDE signs, notarizes and staples here, then unsets
+# CERTIFICATE_OSX_P12_DATA so the VSCodium blocks below do not run as well.
+. ./nexora/sign_and_notarize.sh
+
 if [[ -n "${CERTIFICATE_OSX_P12_DATA}" ]]; then
   if [[ "${CI_BUILD}" == "no" ]]; then
     RUNNER_TEMP="${TMPDIR}"
@@ -56,7 +60,7 @@ if [[ -n "${CERTIFICATE_OSX_P12_DATA}" ]]; then
   cd ..
 fi
 
-if [[ -z "${CERTIFICATE_OSX_P12_DATA}" ]]; then
+if [[ -z "${CERTIFICATE_OSX_P12_DATA}" && "${NEXORA_SIGNED}" != "yes" ]]; then
   . ./nexora/adhoc_sign.sh
 fi
 

@@ -78,10 +78,14 @@ jobs:
           esac
           echo "matrix=${MATRIX}" >> "${GITHUB_OUTPUT}"
 
+  # The signing certificate and the notarization key live in the "release"
+  # environment, which only the main branch may use: a build of any other
+  # branch is refused before it can see them.
   build:
     needs: version
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
+    environment: release
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.version.outputs.matrix) }}
@@ -116,15 +120,21 @@ jobs:
       - name: Check what was built
         run: ./nexora/verify_app.sh
 
-      # With the CERTIFICATE_OSX_* secrets set this signs with Developer ID and
-      # notarizes; without them the app gets an ad-hoc signature (nexora/adhoc_sign.sh).
-      # The signing identity is only ever handed to a build of main.
-      - name: Prepare assets
+      # With a Developer ID certificate in the release environment this signs,
+      # notarizes and staples the app and its disk image
+      # (nexora/sign_and_notarize.sh). Without one the app gets an ad-hoc
+      # signature (nexora/adhoc_sign.sh) and people must choose Open Anyway.
+      # Notarization signs in with an App Store Connect API key (NOTARY_KEY_*),
+      # or with an Apple ID and app-specific password (CERTIFICATE_OSX_APPLE_*).
+      - name: Sign, notarize and prepare assets
         env:
-          CERTIFICATE_OSX_APP_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_APP_PASSWORD || '' }}
-          CERTIFICATE_OSX_APPLE_ID: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_APPLE_ID || '' }}
           CERTIFICATE_OSX_P12_DATA: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_P12_DATA || '' }}
           CERTIFICATE_OSX_P12_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_P12_PASSWORD || '' }}
+          NOTARY_KEY_P8_BASE64: ${{ github.ref == 'refs/heads/main' && secrets.NOTARY_KEY_P8_BASE64 || '' }}
+          NOTARY_KEY_ID: ${{ github.ref == 'refs/heads/main' && secrets.NOTARY_KEY_ID || '' }}
+          NOTARY_ISSUER_ID: ${{ github.ref == 'refs/heads/main' && secrets.NOTARY_ISSUER_ID || '' }}
+          CERTIFICATE_OSX_APPLE_ID: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_APPLE_ID || '' }}
+          CERTIFICATE_OSX_APP_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_APP_PASSWORD || '' }}
           CERTIFICATE_OSX_TEAM_ID: ${{ github.ref == 'refs/heads/main' && secrets.CERTIFICATE_OSX_TEAM_ID || '' }}
         run: ./prepare_assets.sh
 
@@ -168,6 +178,13 @@ jobs:
             cp "${dir}/nexora-ide-darwin-${arch}-${VERSION}.zip" "release/Nexora-IDE-darwin-${arch}.zip"
           done
           ( cd release && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt )
+          # Every build in this release was notarized, or the notes say it was not.
+          NOTARIZED=yes
+          for dir in artifacts/nexora-ide-darwin-*; do
+            compgen -G "${dir}/notarized-*.txt" > /dev/null || NOTARIZED=no
+          done
+          echo "NOTARIZED=${NOTARIZED}" >> "${GITHUB_ENV}"
+          echo "notarized: ${NOTARIZED}"
 
       # A signed statement, kept by GitHub, that these exact files were built
       # by this workflow from this commit. Anyone can check a download with

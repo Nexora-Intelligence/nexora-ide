@@ -26,10 +26,23 @@ EOF
 cat <<'EOF'
 
 Open the disk image and drag Nexora IDE to Applications. The `.zip` files hold the same app.
+EOF
+
+if [[ "${NOTARIZED:-no}" == "yes" ]]; then
+  cat <<'EOF'
+
+Signed with a Developer ID and notarized by Apple, so it opens like any other downloaded app.
+EOF
+else
+  cat <<'EOF'
 
 ## First launch on macOS
 
 This build is not yet notarized by Apple, so macOS will not open it on a double-click the first time. Open **System Settings → Privacy & Security**, scroll to the message about Nexora IDE, and choose **Open Anyway**.
+EOF
+fi
+
+cat <<'EOF'
 
 ## Verifying a download
 

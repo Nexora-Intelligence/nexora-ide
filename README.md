@@ -108,12 +108,25 @@ provenance, so a download can be checked against this repository:
 gh attestation verify Nexora-IDE-darwin-arm64.dmg --repo Nexora-Intelligence/nexora-ide
 ```
 
-Without signing secrets the app is ad-hoc signed and not notarized. It runs,
-but macOS will not open a downloaded copy on the first double-click: the
-person has to choose **System Settings → Privacy & Security → Open Anyway**.
-To remove that step, add the `CERTIFICATE_OSX_*` secrets named in
-`build-macos.yml` (an Apple Developer ID certificate and an app-specific
-password); the build then signs and notarizes.
+### Signing and notarization
+
+The build signs with a Developer ID certificate, has Apple notarize the app and
+its disk image, and staples the tickets (`nexora/sign_and_notarize.sh`), so a
+download opens on a double-click. The credentials are secrets of the GitHub
+environment `release`, which only the `main` branch may use:
+
+| Secret | What it is |
+| --- | --- |
+| `CERTIFICATE_OSX_P12_DATA` | The Developer ID Application certificate with its private key, as a base64 `.p12` |
+| `CERTIFICATE_OSX_P12_PASSWORD` | The password of that `.p12` |
+| `NOTARY_KEY_P8_BASE64` | An App Store Connect API key (`AuthKey_….p8`), base64 |
+| `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` | That key's ID and the team's issuer ID |
+
+Only the Apple account holder can create a Developer ID certificate, in the
+developer portal; an API key cannot. Without the certificate secret the build
+still works: the app is ad-hoc signed and not notarized, and a person who
+downloads it has to choose **System Settings → Privacy & Security → Open
+Anyway** the first time. The release notes say which kind a release is.
 
 ## Taking a new VS Code release
 
