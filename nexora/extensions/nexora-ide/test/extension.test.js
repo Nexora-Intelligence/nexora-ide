@@ -15,7 +15,16 @@ const ENGINE_BIN = process.env.NEXORA_ENGINE_BIN || path.join(REPO, "engine", "t
 const HAS_ENGINE = fs.existsSync(ENGINE_BIN);
 
 /** A fresh stand-in for `vscode`, recording what the extension shows and opens. */
-function makeVscode({ root, enginePathSetting, trusted = true, answers = {}, appName = "Nexora IDE", agentInstalled = true, activeTextEditor, failCommands = [] }) {
+/** The bundled agent's manifest before it had runtime agents, and with them. */
+const OLDER_AGENT = { contributes: { views: { nexora: [{ id: "nexora.chat" }, { id: "nexora.goals" }] }, commands: [{ command: "nexora.goals.start" }] } };
+const AGENT_WITH_MANAGER = {
+  contributes: {
+    views: { nexora: [{ id: "nexora.chat" }, { id: "nexora.goals" }, { id: "nexora.runtimeAgents" }] },
+    commands: [{ command: "nexora.goals.start" }, { command: "nexora.runtimeAgents.run" }]
+  }
+};
+
+function makeVscode({ root, enginePathSetting, trusted = true, answers = {}, appName = "Nexora IDE", agentInstalled = true, agentManifest = OLDER_AGENT, activeTextEditor, failCommands = [] }) {
   const log = { info: [], warn: [], error: [], opened: [], executed: [], statusBar: [] };
   const commands = new Map();
   const vscode = {
@@ -23,7 +32,7 @@ function makeVscode({ root, enginePathSetting, trusted = true, answers = {}, app
     registered: commands,
     failCommands,
     env: { appRoot: "/nonexistent-app-root", remoteName: undefined, appName },
-    extensions: { getExtension: (id) => (agentInstalled && id === "nexora-intelligence.nexora-code" ? { id } : undefined) },
+    extensions: { getExtension: (id) => (agentInstalled && id === "nexora-intelligence.nexora-code" ? { id, packageJSON: agentManifest } : undefined) },
     ProgressLocation: { Window: 10 },
     StatusBarAlignment: { Right: 2 },
     Position: class {
@@ -146,6 +155,74 @@ test("a panel that could not be opened is tried again next launch", async () => 
   await settle();
   assert.deepEqual(vscode.log.executed, []);
   assert.equal(context.state.get("nexoraIde.agentPanelRevealed"), undefined);
+});
+
+test("the agent manager: a status bar entry and two commands that hand over to Nexora Code", async () => {
+  const vscode = makeVscode({ root: undefined, agentManifest: AGENT_WITH_MANAGER });
+  loadExtension(vscode);
+  await settle();
+  const entry = vscode.log.statusBar.find((item) => item.command === "nexoraIde.agents.open");
+  assert.equal(entry?.text, "$(hubot) Agents");
+  vscode.log.executed.length = 0;
+
+  await vscode.registered.get("nexoraIde.agents.open")();
+  assert.deepEqual(vscode.log.executed, ["nexora.runtimeAgents.focus"]);
+  await vscode.registered.get("nexoraIde.agents.run")();
+  assert.deepEqual(vscode.log.executed, ["nexora.runtimeAgents.focus", "nexora.runtimeAgents.run"]);
+  assert.deepEqual([vscode.log.info, vscode.log.warn], [[], []]);
+
+  // Another editor running this extension: the commands work, and nothing is added to its status bar.
+  const elsewhere = makeVscode({ root: undefined, agentManifest: AGENT_WITH_MANAGER, appName: "Visual Studio Code" });
+  loadExtension(elsewhere);
+  await settle();
+  assert.equal(elsewhere.log.statusBar.some((item) => item.command === "nexoraIde.agents.open"), false);
+  await elsewhere.registered.get("nexoraIde.agents.open")();
+  assert.deepEqual(elsewhere.log.executed, ["nexora.runtimeAgents.focus"]);
+});
+
+test("with a bundled Nexora Code that has no runtime agents yet, the agent panel opens instead and says why", async () => {
+  const vscode = makeVscode({ root: undefined });
+  loadExtension(vscode);
+  await settle();
+  assert.equal(vscode.log.statusBar.some((item) => item.command === "nexoraIde.agents.open"), false, "no entry that would lead nowhere");
+  vscode.log.executed.length = 0;
+
+  await vscode.registered.get("nexoraIde.agents.open")();
+  await vscode.registered.get("nexoraIde.agents.run")();
+  assert.deepEqual(vscode.log.executed, ["workbench.view.extension.nexora", "workbench.view.extension.nexora"]);
+  assert.equal(vscode.log.info.length, 2);
+  assert.match(vscode.log.info[0], /has no runtime agents yet/);
+});
+
+test("the agent manager commands say so when Nexora Code is missing, cannot be opened, or declares nonsense", async () => {
+  const missing = makeVscode({ root: undefined, agentInstalled: false });
+  loadExtension(missing);
+  await settle();
+  await missing.registered.get("nexoraIde.agents.open")();
+  await missing.registered.get("nexoraIde.agents.run")();
+  assert.deepEqual(missing.log.executed, []);
+  assert.equal(missing.log.warn.length, 2);
+  assert.match(missing.log.warn[0], /not installed, or is disabled/);
+
+  const broken = makeVscode({ root: undefined, agentManifest: AGENT_WITH_MANAGER, failCommands: ["nexora.runtimeAgents.focus", "nexora.runtimeAgents.run"] });
+  loadExtension(broken);
+  await settle();
+  await broken.registered.get("nexoraIde.agents.open")();
+  await broken.registered.get("nexoraIde.agents.run")();
+  assert.equal(broken.log.warn.length, 2);
+
+  // A manifest that is not the shape expected is read as "no manager"; activation and the commands do not throw.
+  for (const agentManifest of [null, "text", {}, { contributes: null }, { contributes: { views: "nexora.runtimeAgents", commands: {} } }, { contributes: { views: { nexora: ["nexora.runtimeAgents", null, 7] }, commands: [null, "nexora.runtimeAgents.run"] } }]) {
+    const odd = makeVscode({ root: undefined, agentManifest });
+    loadExtension(odd);
+    await settle();
+    assert.equal(odd.log.statusBar.some((item) => item.command === "nexoraIde.agents.open"), false);
+    odd.log.executed.length = 0;
+    await odd.registered.get("nexoraIde.agents.open")();
+    await odd.registered.get("nexoraIde.agents.run")();
+    assert.equal(odd.log.executed.includes("nexora.runtimeAgents.focus"), false);
+    assert.equal(odd.log.executed.includes("nexora.runtimeAgents.run"), false);
+  }
 });
 
 test("every contributed command is registered, and nothing else", () => {

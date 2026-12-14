@@ -65,6 +65,22 @@ the starting layout:
 - The built-in `nexora-ide` extension brings the panel forward the first time
   a folder is opened. After that the editor restores what the person left.
 
+### The agent manager
+
+Nexora Code's **Runtime Agents** view is the agent manager: the agents
+registered on the Nexora runtime, what is running, and what is waiting for a
+person's approval. Nexora IDE gives it two ways in of its own: an **Agents**
+entry in the status bar, and **Nexora IDE: Open Agent Manager** and
+**Nexora IDE: Run a Runtime Agent…** in the command palette. Both hand over
+to Nexora Code, which asks on a card before anything starts and before any
+decision is sent.
+
+They depend on the bundled Nexora Code. The built-in extension reads what the
+bundled version declares: with one that has no Runtime Agents view (1.18.0
+and earlier), the status bar entry is not shown and the two commands open the
+agent panel and say why. Nothing here needs changing when the pin in
+`nexora/extensions/builtin.json` moves to a version that has the view.
+
 In the editor, the command palette has **Nexora IDE: Search Workspace (Engine)**
 and **Nexora IDE: Find File (Engine)**. **Nexora IDE: Connect Engine to the
 Nexora Code Agent** registers the engine as an MCP server for the agent by

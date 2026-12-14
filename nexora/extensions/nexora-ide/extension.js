@@ -252,6 +252,63 @@ async function revealAgentOnce(context) {
   }
 }
 
+/** Nexora Code's agent manager: the runtime's registered agents, what is running, and what waits for approval. */
+const AGENT_MANAGER_VIEW = "nexora.runtimeAgents";
+const RUN_AGENT_COMMAND = "nexora.runtimeAgents.run";
+
+/**
+ * What the bundled Nexora Code declares, read from its manifest: the one
+ * source that is right whether or not the extension has finished starting.
+ * Its values are only ever compared against names written here.
+ */
+function agentDeclares() {
+  const manifest = vscode.extensions.getExtension(AGENT_EXTENSION)?.packageJSON;
+  if (!manifest || typeof manifest !== "object") return undefined;
+  const contributes = manifest.contributes && typeof manifest.contributes === "object" ? manifest.contributes : {};
+  const views = contributes.views && typeof contributes.views === "object" ? Object.values(contributes.views).flat() : [];
+  const commands = Array.isArray(contributes.commands) ? contributes.commands : [];
+  return {
+    view: (id) => views.some((view) => view && view.id === id),
+    command: (id) => commands.some((command) => command && command.command === id)
+  };
+}
+
+const NO_AGENT = "Nexora Code is not installed, or is disabled in this window.";
+const NO_MANAGER = "This build's Nexora Code has no runtime agents yet. The agent panel is open instead.";
+
+/** Opens the agent manager, or the agent panel when the bundled Nexora Code is older than the manager. */
+async function openAgentManager() {
+  const agent = agentDeclares();
+  if (!agent) return void vscode.window.showWarningMessage(NO_AGENT);
+  try {
+    if (agent.view(AGENT_MANAGER_VIEW)) {
+      // Every contributed view gets a `<id>.focus` command from the editor itself.
+      await vscode.commands.executeCommand(`${AGENT_MANAGER_VIEW}.focus`);
+      return;
+    }
+    await vscode.commands.executeCommand(OPEN_AGENT_COMMAND);
+    void vscode.window.showInformationMessage(NO_MANAGER);
+  } catch {
+    void vscode.window.showWarningMessage(NO_AGENT);
+  }
+}
+
+/** Starts a runtime agent through Nexora Code, which asks on a card before anything runs. */
+async function runRuntimeAgent() {
+  const agent = agentDeclares();
+  if (!agent) return void vscode.window.showWarningMessage(NO_AGENT);
+  try {
+    if (agent.command(RUN_AGENT_COMMAND)) {
+      await vscode.commands.executeCommand(RUN_AGENT_COMMAND);
+      return;
+    }
+    await vscode.commands.executeCommand(OPEN_AGENT_COMMAND);
+    void vscode.window.showInformationMessage(NO_MANAGER);
+  } catch {
+    void vscode.window.showWarningMessage(NO_AGENT);
+  }
+}
+
 function activate(context) {
   void revealAgentOnce(context);
 
@@ -259,8 +316,20 @@ function activate(context) {
     vscode.commands.registerCommand("nexoraIde.engine.search", searchWorkspace),
     vscode.commands.registerCommand("nexoraIde.engine.findFile", findFile),
     vscode.commands.registerCommand("nexoraIde.engine.connectAgent", connectAgent),
-    vscode.commands.registerCommand("nexoraIde.engine.status", showStatus)
+    vscode.commands.registerCommand("nexoraIde.engine.status", showStatus),
+    vscode.commands.registerCommand("nexoraIde.agents.open", openAgentManager),
+    vscode.commands.registerCommand("nexoraIde.agents.run", runRuntimeAgent)
   );
+
+  // The agents entry point, where the bundled agent has a manager to open.
+  if (vscode.env.appName === "Nexora IDE" && agentDeclares()?.view(AGENT_MANAGER_VIEW)) {
+    const agents = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 51);
+    agents.text = "$(hubot) Agents";
+    agents.tooltip = "Runtime agents: what is running, and what is waiting for your approval";
+    agents.command = "nexoraIde.agents.open";
+    agents.show();
+    context.subscriptions.push(agents);
+  }
 
   // Only advertise the engine where it actually exists.
   engineExists().then((exists) => {
