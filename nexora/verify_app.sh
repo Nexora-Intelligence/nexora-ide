@@ -49,6 +49,14 @@ done < <( jq -r '.[] | [.name, .id, .version, (.primaryView // "")] | @tsv' nexo
 grep -rqF 'nexora-intelligence.nexora-code' "${RES}/out/vs/workbench" || fail "the workbench does not carry the agent side bar patch"
 echo "agent side bar patch: present"
 
+# patches/user/01-nexora-github-oauth-app.patch: GitHub sign-in runs as the
+# "Nexora IDE" OAuth app. With VS Code's client ID the consent page asks the
+# person to authorize Visual Studio Code.
+GITHUB_AUTH="${RES}/extensions/github-authentication/dist"
+grep -rqF 'Ov23likn0tPzlwpMRQ2F' "${GITHUB_AUTH}" || fail "GitHub sign-in does not carry the Nexora IDE OAuth app's client ID"
+! grep -rqF '01ab8ac9400c4e429b23' "${GITHUB_AUTH}" || fail "GitHub sign-in still carries VS Code's client ID"
+echo "GitHub sign-in: Nexora IDE OAuth app"
+
 ENGINE="${RES}/bin/nexora-engine"
 [[ -x "${ENGINE}" ]] || fail "engine binary is missing"
 file "${ENGINE}"
