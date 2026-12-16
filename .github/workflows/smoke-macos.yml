@@ -1,0 +1,133 @@
+name: Smoke - macOS
+
+# Opens a built Nexora IDE on a Mac and checks what the files alone cannot
+# show (nexora/smoke_app.mjs): the app starts, the workbench draws, the Nexora
+# IDE extension is running, and the Agents item opens the Runtime Agents view.
+#
+# Three ways in:
+#   - "Build - macOS" calls it on its own apps, and publishes only if it passes.
+#   - By hand, on the apps of an earlier build: give that run's id.
+#   - A pull request that changes this check runs it on the newest build of
+#     main that still has its app, so the check itself is tried before it merges.
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        description: The "Build - macOS" run whose apps to open
+        type: string
+        required: true
+      archs:
+        description: arm64, x64 or both
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The "Build - macOS" run whose apps to open (the number in its URL)
+        type: string
+        required: true
+      archs:
+        description: CPU architectures to open
+        type: choice
+        options:
+          - arm64
+          - x64
+          - both
+        default: arm64
+  pull_request:
+    paths:
+      - '.github/workflows/smoke-macos.yml'
+      - 'nexora/smoke_app.mjs'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_id: ${{ steps.pick.outputs.run_id }}
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - name: Choose the build and the architectures
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          ARCHS: ${{ inputs.archs }}
+        run: |
+          if [[ -z "${RUN_ID}" ]]; then
+            # A pull request: the newest successful build of main whose arm64 app has not expired.
+            ARCHS=arm64
+            while read -r id; do
+              kept="$( gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/artifacts" \
+                --jq '[.artifacts[] | select(.expired == false and .name == "nexora-ide-darwin-arm64")] | length' )"
+              if [[ "${kept}" -ge 1 ]]; then RUN_ID="${id}"; break; fi
+            done < <( gh run list --repo "${GITHUB_REPOSITORY}" --workflow build-macos.yml --branch main \
+              --status success --limit 20 --json databaseId --jq '.[].databaseId' )
+          fi
+          if [[ -z "${RUN_ID}" ]]; then
+            echo "::notice::No build of main still has its app, so there is nothing to open. Run Build - macOS, then this workflow with that run's id."
+            echo "run_id=" >> "${GITHUB_OUTPUT}"
+            echo 'matrix={"include":[]}' >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          [[ "${RUN_ID}" =~ ^[0-9]+$ ]] || { echo "Not a run id: ${RUN_ID}" >&2; exit 1; }
+          case "${ARCHS}" in
+            arm64) MATRIX='{"include":[{"arch":"arm64","runner":"macos-15"}]}' ;;
+            x64)   MATRIX='{"include":[{"arch":"x64","runner":"macos-15-intel"}]}' ;;
+            both)  MATRIX='{"include":[{"arch":"arm64","runner":"macos-15"},{"arch":"x64","runner":"macos-15-intel"}]}' ;;
+            *)     echo "Unknown archs: ${ARCHS}" >&2; exit 1 ;;
+          esac
+          echo "run_id=${RUN_ID}" >> "${GITHUB_OUTPUT}"
+          echo "matrix=${MATRIX}" >> "${GITHUB_OUTPUT}"
+          echo "Opening the apps of run ${RUN_ID} (${ARCHS})"
+
+  open:
+    needs: pick
+    if: needs.pick.outputs.run_id != ''
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.pick.outputs.matrix) }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      RUN_ID: ${{ needs.pick.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js environment
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Fetch the built app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "${RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "nexora-ide-darwin-${ARCH}" --dir assets
+          ZIP="$( ls assets/nexora-ide-darwin-"${ARCH}"-*.zip | head -n 1 )"
+          [[ -f "${ZIP}" ]] || { echo "No app archive in the build's artifact: $( ls assets | tr '\n' ' ' )" >&2; exit 1; }
+          echo "${ZIP}"
+          # ditto keeps the bundle's links and its signature as they were packed.
+          ditto -x -k "${ZIP}" app
+          ls app
+
+      - name: Open the app and check it
+        run: node nexora/smoke_app.mjs "app/Nexora IDE.app" --screenshot "smoke-${ARCH}.png" --log "smoke-${ARCH}.log"
+
+      - name: Keep the screenshot and the app's log
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: smoke-${{ matrix.arch }}
+          path: |
+            smoke-${{ matrix.arch }}.png
+            smoke-${{ matrix.arch }}.log
+          retention-days: 14
+          if-no-files-found: warn

@@ -1,9 +1,11 @@
 name: Build - macOS
 
 # Manual only. A full build takes 10 to 20 minutes per architecture.
-# With "publish" ticked, the result becomes a GitHub Release with fixed file
-# names, which is what the download links on nexoracode.ai and
-# nexoraintelligence.io point at (releases/latest/download/<name>).
+# Every built app is then opened on a Mac and checked (Smoke - macOS).
+# With "publish" ticked, and only if that check passed, the result becomes a
+# GitHub Release with fixed file names, which is what the download links on
+# nexoracode.ai and nexoraintelligence.io point at
+# (releases/latest/download/<name>).
 on:
   workflow_dispatch:
     inputs:
@@ -146,10 +148,24 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # Each built app is opened on a Mac of its own architecture before anything
+  # is published: it has to start, draw its workbench, run the Nexora IDE
+  # extension and show the Runtime Agents view (nexora/smoke_app.mjs).
+  smoke:
+    needs: build
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/smoke-macos.yml
+    with:
+      run_id: ${{ github.run_id }}
+      archs: ${{ inputs.archs }}
+
   # Only main can become the public download: a build of any other branch
-  # stays an artifact on its run, whatever "publish" says.
+  # stays an artifact on its run, whatever "publish" says. And only a build
+  # whose apps opened: see smoke.
   release:
-    needs: [version, build]
+    needs: [version, build, smoke]
     if: inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30

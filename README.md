@@ -114,6 +114,17 @@ The names never change, so `releases/latest/download/<name>` always serves the
 newest release. The download buttons on nexoracode.ai and nexoraintelligence.io
 link there; publishing a release is all it takes to update them.
 
+Before anything is published, each built app is opened on a Mac of its own
+architecture and checked (`nexora/smoke_app.mjs`, the **Smoke - macOS**
+workflow): it has to start, draw its workbench, run the Nexora IDE extension,
+and show the Runtime Agents view when the Agents item is clicked. A build
+that does not is not released; the run keeps a screenshot and the app's log.
+The same check can be run by hand on an earlier build:
+
+```
+gh workflow run smoke-macos.yml -f run_id=<the build run's id> -f archs=arm64
+```
+
 `dev/build.sh` runs the same steps locally on a machine with roughly 30 GB of
 free disk.
 
