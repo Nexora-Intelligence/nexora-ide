@@ -1,7 +1,7 @@
 {
   "name": "nexora-ide",
   "displayName": "Nexora IDE",
-  "description": "Built into Nexora IDE: fast workspace search from the native Nexora Engine, and the bridge that gives the Nexora Code agent the same search.",
+  "description": "Built into Nexora IDE: fast workspace search from the native Nexora Engine, the bridge that gives the Nexora Code agent the same search, and the way in to its agent manager.",
   "publisher": "nexora-intelligence",
   "version": "0.1.0",
   "license": "MIT",
@@ -45,6 +45,16 @@
       {
         "command": "nexoraIde.engine.status",
         "title": "Show Engine Status",
+        "category": "Nexora IDE"
+      },
+      {
+        "command": "nexoraIde.agents.open",
+        "title": "Open Agent Manager",
+        "category": "Nexora IDE"
+      },
+      {
+        "command": "nexoraIde.agents.run",
+        "title": "Run a Runtime Agent…",
         "category": "Nexora IDE"
       }
     ],
