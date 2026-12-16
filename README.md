@@ -65,6 +65,17 @@ the starting layout:
 - The built-in `nexora-ide` extension brings the panel forward the first time
   a folder is opened. After that the editor restores what the person left.
 
+## GitHub sign-in
+
+Signing in to GitHub from the editor uses the device flow (a code typed at
+github.com/login/device), as in VSCodium. The request is made as the
+**Nexora IDE** GitHub OAuth app, so the consent page names Nexora IDE:
+`patches/user/01-nexora-github-oauth-app.patch` replaces VS Code's client ID
+in the built-in `github-authentication` extension, and `nexora/verify_app.sh`
+fails a build that still carries VS Code's. The app is registered on GitHub with device flow enabled; a
+client ID is not a secret. GitHub Enterprise Server does not know this app, so sign-in there
+falls back to a personal access token.
+
 ### The agent manager
 
 Nexora Code's **Runtime Agents** view is the agent manager: the agents
