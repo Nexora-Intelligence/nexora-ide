@@ -2,9 +2,9 @@
   {
     "name": "nexora-code",
     "id": "nexora-intelligence.nexora-code",
-    "version": "1.19.0",
-    "url": "https://open-vsx.org/api/nexora-intelligence/nexora-code/1.19.0/file/nexora-intelligence.nexora-code-1.19.0.vsix",
-    "sha256": "b936183c582d6da7fe58fa4225488ac839de1b6f8a8b5d1d35243c931e9565aa",
+    "version": "1.19.1",
+    "url": "https://open-vsx.org/api/nexora-intelligence/nexora-code/1.19.1/file/nexora-intelligence.nexora-code-1.19.1.vsix",
+    "sha256": "c35e48caadf69dfc98af6642b2a7ebca9aa49f0c15901da1f19f0c61ca3c33ca",
     "primaryView": "nexora.chat"
   }
 ]
