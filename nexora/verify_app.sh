@@ -29,6 +29,11 @@ while IFS=$'\t' read -r NAME ID VERSION PRIMARY_VIEW; do
   [[ -f "${MANIFEST}" ]] || fail "built-in extension ${ID} is missing"
   FOUND="$( jq -r '"\(.publisher).\(.name)@\(.version)"' "${MANIFEST}" )"
   [[ "${FOUND}" == "${ID}@${VERSION}" ]] || fail "built-in extension ${NAME} is ${FOUND}, expected ${ID}@${VERSION}"
+  # A bundled extension that the product does not list here is frozen at the
+  # bundled version: a stable build refuses every update of a built-in one, so
+  # a fix published to Open VSX would never reach an installed Nexora IDE.
+  jq -e --arg id "${ID}" '.builtInExtensionsEnabledWithAutoUpdates // [] | map(ascii_downcase) | index($id | ascii_downcase) != null' "${PRODUCT}" > /dev/null \
+    || fail "built-in extension ${ID} cannot take updates: it is not in product.json builtInExtensionsEnabledWithAutoUpdates"
   echo "built-in: ${FOUND}"
   if [[ -n "${PRIMARY_VIEW}" ]]; then
     OPEN_VIEWS="$( jq -r '[.contributes.views[]?[]? | select(.visibility != "collapsed") | .id] | join(",")' "${MANIFEST}" )"

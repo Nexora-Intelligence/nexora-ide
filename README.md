@@ -161,6 +161,11 @@ To change which Nexora Code version ships, edit `nexora/extensions/builtin.json`
 - **Updates.** Auto-update is off: `nexora/apply_product.sh` removes the update
   feed unless `NEXORA_UPDATE_URL` and `NEXORA_DOWNLOAD_URL` are set, so the app
   can never be offered a VSCodium build as an update. A Nexora feed is needed.
+  The bundled Nexora Code is the exception: `nexora/product.json` lists it
+  under `builtInExtensionsEnabledWithAutoUpdates`, so an installed Nexora IDE
+  takes its newer versions from Open VSX. Without that entry a stable build
+  refuses every update of a built-in extension, and a published fix would
+  wait for the next IDE release. `nexora/verify_app.sh` checks the entry.
 - **Linux and Windows.** The scripts carry the Nexora identity for both, but
   only macOS has a workflow and has been built.
 - **File-type icons.** The document icons macOS shows for source files

@@ -33,6 +33,10 @@
   },
   "licenseUrl": "https://github.com/Nexora-Intelligence/nexora-ide/blob/main/LICENSE",
   "reportIssueUrl": "https://github.com/Nexora-Intelligence/nexora-ide/issues/new",
+  "builtInExtensionsEnabledWithAutoUpdates": [
+    "GitHub.copilot-chat",
+    "nexora-intelligence.nexora-code"
+  ],
   "linkProtectionTrustedDomains": [
     "https://open-vsx.org",
     "https://nexoracode.ai",
